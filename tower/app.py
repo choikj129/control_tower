@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import notify, watch
+from . import answer, notify, watch
 from .rules import DAY, KIND_NAME, Board, digest
 from .store import Store
 
@@ -242,6 +242,35 @@ class App:
             self.board._set(i, urgent=int(bool(on)))
             self.store.save(self.board)
             return True
+
+    # --- 웹에서 답하기 ------------------------------------------------------------------
+    def answer(self, data):
+        """화면이 보낸 답. 누른 순간의 항목을 다시 확인하고 한 번만 처리한다."""
+        with self.lock:
+            i = self.board.items.get(str(data.get("key")))
+            if not i or i["state"] != "waiting" or i["answer_state"]:
+                return {"state": "already", "why": "앱에서 이미 답했어요"}
+            if i["answer_in"] != "web" or i["merged_into"]:
+                return {"state": "app", "why": i["answer_why"] or "앱에서 답해 주세요"}
+            if data.get("hash") != view_hash(i):
+                return {"state": "changed", "why": "질문이 바뀌었어요. 다시 읽고 답해 주세요"}
+            given = answer.read_picks(i["questions"], data.get("answers"))
+            if answer.forbidden(given):
+                return {"state": "app_only", "why": "이 내용은 앱에서 답해 주세요. 보내지 않았어요"}
+            if i["kind"] == "decision":
+                return self._save_doc(i, given[0])
+            return {"state": "app", "why": "앱에서 답해 주세요"}
+
+    def _save_doc(self, item, given):
+        try:
+            answer.save_to_doc(item["doc_path"], item["doc_no"], item["content"], given)
+        except answer.NotSaved as e:
+            self.docs.forget(item["doc_path"])
+            return {"state": "save_failed", "why": f"문서에 저장하지 못했어요. {e}"}
+        self.board._set(item, answer_state="saved")
+        self.docs.forget(item["doc_path"])
+        self.look_docs()
+        return {"state": "saved"}
 
 
 def view_hash(item):

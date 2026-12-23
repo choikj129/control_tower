@@ -157,6 +157,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"ok": self.app.set_urgent(str(data.get("key")), data.get("on"))})
         if self.path == "/logo":
             return self.logo(data)
+        if self.path == "/answer":
+            try:
+                return self.reply(200, self.app.answer(data))
+            except ValueError:
+                return self.refuse(400, "읽을 수 없는 답")
         self.refuse(404, "없는 주소")
 
     def logo(self, data):
