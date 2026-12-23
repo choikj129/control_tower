@@ -1,0 +1,44 @@
+"""시험 서버에 답할 순서를 넣거나 상태를 본다.
+
+사용: python plan.py state | stop | <실험 이름>
+"""
+import json
+import sys
+import urllib.request
+
+URL = "http://127.0.0.1:8791/control/"
+A, D = {"do": "allow", "delay": 10}, {"do": "deny", "delay": 10}
+W = ["월요일", "파란색", "세 번", "직접 쓴 답: 오전 7시 30분, 주말은 빼고", "끝"]
+PLANS = {
+    "clear": {"permission": [], "question": [], "wake": []},
+    # 바깥에서만 답하기
+    "permission5": {"permission": [A, D, A, D, A]},
+    "question5": {"question": [{"pick": [2], "delay": 10}, {"pick": [3], "delay": 10}, {"pick": [1, 3], "delay": 10},
+                               {"text": "직접 쓴 답: 고양이 두 마리", "delay": 10}, {"pick": [2], "delay": 10}]},
+    "wake5": {"wake": [{"text": t, "delay": 60} for t in W]},
+    "wake-long": {"wake": [{"text": "오래 기다린 답: 수요일", "delay": 900}]},
+    # 앱에서 먼저 답하기
+    "permission-hold": {"permission": [{"do": "hold"}] * 3},
+    "question-hold": {"question": [{"do": "hold"}] * 3},
+    # 명령줄 점검
+    "smoke-permission": {"permission": [{"do": "allow", "delay": 2}, {"do": "deny", "delay": 2}]},
+}
+
+
+def call(path, body=None):
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(URL + path, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5) as r:
+        print(r.read().decode("utf-8"))
+
+
+if __name__ == "__main__":
+    name = sys.argv[1] if len(sys.argv) == 2 else ""
+    if name == "state":
+        call("state")
+    elif name == "stop":
+        call("stop", {})
+    elif name in PLANS:
+        call("plan", {**PLANS["clear"], **PLANS[name]})
+    else:
+        sys.exit(__doc__ + "실험 이름: " + ", ".join(PLANS))

@@ -1,0 +1,3 @@
+experiments/**/logs/
+experiments/**/.claude/
+__pycache__/
