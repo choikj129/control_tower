@@ -8,15 +8,15 @@ import urllib.request
 
 URL = "http://127.0.0.1:8791/control/"
 A, D = {"do": "allow", "delay": 10}, {"do": "deny", "delay": 10}
-W = ["월요일", "파란색", "세 번", "직접 쓴 답: 오전 7시 30분, 주말은 빼고", "끝"]
+W = ["월요일", "파란색", "세 번", "직접 쓴 답: 오전 7시 30분, 주말은 빼고", "두 번째 안"]
 PLANS = {
     "clear": {"permission": [], "question": [], "wake": []},
     # 바깥에서만 답하기
     "permission5": {"permission": [A, D, A, D, A]},
     "question5": {"question": [{"pick": [2], "delay": 10}, {"pick": [3], "delay": 10}, {"pick": [1, 3], "delay": 10},
                                {"text": "직접 쓴 답: 고양이 두 마리", "delay": 10}, {"pick": [2], "delay": 10}]},
-    "wake5": {"wake": [{"text": t, "delay": 60} for t in W]},
-    "wake-long": {"wake": [{"text": "오래 기다린 답: 수요일", "delay": 900}]},
+    # 1분씩 5번, 그 뒤 15분 기다린 답 1번
+    "wake5": {"wake": [{"text": t, "delay": 60} for t in W] + [{"text": "오래 기다린 답: 수요일", "delay": 900}]},
     # 앱에서 먼저 답하기
     "permission-hold": {"permission": [{"do": "hold"}] * 3},
     "question-hold": {"question": [{"do": "hold"}] * 3},

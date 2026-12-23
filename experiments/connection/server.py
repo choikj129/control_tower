@@ -33,7 +33,7 @@ LOG = HERE / "logs" / "events.jsonl"
 SAFE_COMMANDS = {"python --version"}  # 서버가 허락할 수 있는 명령은 이것뿐이다
 LOCK = threading.RLock()
 PLAN = {"permission": [], "question": [], "wake": []}
-WAITERS = {}      # session_id -> 지금 기다리는 waiter의 번호
+WAITERS = {}      # session_id -> [지금 기다리는 waiter의 번호, 답할 칸]
 CANCEL_AT = {}    # session_id -> 새 지시나 세션 끝이 온 시각
 PENDING = {}      # 요청 번호 -> 설명
 SESSIONS = {}     # session_id -> 마지막으로 훅이 온 시각
@@ -199,22 +199,27 @@ class Handler(BaseHTTPRequestHandler):
 
     def wait(self, n, sid, ev):
         t0 = time.time()
-        step = take("wake")
-        log("wait_in", n=n, session=sid, stop_hook_active=ev.get("stop_hook_active"), step=step)
+        with LOCK:
+            # 같은 세션에서 다시 끝났으면(응답 규칙 훅이 한 번 더 답하게 한 경우 등) 앞 기다림의 답을 이어받는다
+            old = WAITERS.pop(sid, None)
+            step = old[1] if old else take("wake")
+            if step:
+                WAITERS[sid] = [n, step]
+        log("wait_in", n=n, session=sid, stop_hook_active=ev.get("stop_hook_active"), step=step, inherited=bool(old))
         if step is None:
             log("wait_out", n=n, result="기다릴 답이 없어 바로 끝냄")
             return self.reply(200, {"action": "exit"})
-        with LOCK:
-            WAITERS[sid] = n
-
         def stop():
-            if WAITERS.get(sid) != n:
+            if (WAITERS.get(sid) or [None])[0] != n:
                 return "새 기다림으로 바뀜"
             if CANCEL_AT.get(sid, 0) > t0:
                 return "새 지시나 세션 끝"
 
         why = self.hold(n, f"wake {sid}", step.get("delay", 0), stop)
         waited = round(time.time() - t0, 2)
+        with LOCK:
+            if (WAITERS.get(sid) or [None])[0] == n:
+                del WAITERS[sid]
         if why == "client_gone":
             log("wait_gone", n=n, waited=waited)
             self.close_connection = True
