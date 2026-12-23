@@ -13,3 +13,4 @@
 - Q10 (차단) 전역 설정에 더하기 → 훅 8칸, 선택 질문 창으로 묻게 하는 규칙, 지시를 돕는 스킬 kickoff를 모두 더함. 구현이 끝나고 꺼짐·멈춤 시험을 통과한 뒤에 넣음 — 규칙은 시험에서 8번 가운데 8번 지켜짐. 적용: design/global-settings.md, design/kickoff-skill.md (2026-12-23)
 - Q11 (차단) 휴대폰 알림을 받을 곳 → 지금 쓰는 ntfy 주제를 함께 씀 — 휴대폰에서 새로 할 일이 없음. 적용: design/global-settings.md (2026-12-23)
 - Q12 (차단) 화면 디자인 → 확정: 세션마다 대화방이 하나인 메신저 모양, 프로젝트마다 서비스 로고 같은 심볼과 색 — 사용자가 시안을 여러 번 고쳐 정함. 오피스 화면과 캐릭터는 쓰지 않음. 적용: design/screen.md, design/mockup.html (2026-12-23)
+- Q13 (차단) 프로젝트 로고를 붙이고 바꾸는 방법 → 자동으로 붙이고 화면에서 심볼, 색, 내 이미지로 바꿀 수 있게 함 — 프로젝트가 늘어도 할 일이 없음. 요구사항 W29로 더함. 적용: requirements/waiting-list-requirements.md, design/screen.md, design/data-and-rules.md, design/mockup.html (2026-12-23)

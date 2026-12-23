@@ -1,6 +1,6 @@
 # 1단계 설계: 구조와 연결
 
-상태: 승인(2026-12-23, Q8·Q10). 화면 디자인 확정(Q12). 범위는 보기와 알림(W5~W13), 지시를 돕는 스킬(W24~W27), 선택 질문 창 규칙(W28)이다.
+상태: 승인(2026-12-23, Q8·Q10). 화면 디자인 확정(Q12). 범위는 보기와 알림(W5~W13), 프로젝트 로고(W29), 지시를 돕는 스킬(W24~W27), 선택 질문 창 규칙(W28)이다.
 함께 보는 문서: [자료와 규칙](data-and-rules.md), [화면](screen.md), [전역 설정에 더할 것](global-settings.md), [지시를 돕는 스킬](kickoff-skill.md), [요구사항 연결표](traceability.md).
 
 ## 1. 한눈에
@@ -73,6 +73,7 @@
 | 세션의 글이 코드로 돌지 않게(WN3) | 화면은 `textContent`로만 넣는다. `Content-Security-Policy: default-src 'self'` |
 | 밖으로 보내지 않기(WN4) | 밖으로 나가는 요청은 `tower/notify.py` 한 곳뿐이고 프로젝트 이름과 종류, 건수만 받는 함수로 둔다 |
 | 비밀값(WN5) | 저장하기 전에 가린다: `sk-`, `ghp_`, `github_pat_`, `AKIA`, `eyJ`(JWT), `-----BEGIN`, `Bearer `, `password=`·`token=`·`secret=`·`api_key=` 뒤의 값 |
+| 로고 이미지(WN3, WN4) | 이 PC의 `data/logos/`에만 둔다. 받는 형식, 크기, 이름은 [자료와 규칙](data-and-rules.md) 10절을 따른다 |
 | 기록(WN5) | 30일 지난 항목과 사건을 하루 한 번 지운다. 훅 원문은 저장하지 않고 쓰는 칸만 남긴다 |
 
 `data/`, `config.local.json`은 git에 올리지 않는다.

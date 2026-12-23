@@ -38,6 +38,9 @@ CREATE TABLE item (
   gone_at REAL, gone_why TEXT, notified_at REAL, notify_skip TEXT);
 CREATE TABLE event (at REAL, session_id TEXT, name TEXT, note TEXT);  -- 원문 없이 이름과 시각
 CREATE TABLE source (name TEXT PRIMARY KEY, ok_at REAL, fail_at REAL, why TEXT);
+CREATE TABLE logo (
+  project TEXT PRIMARY KEY, auto_symbol INTEGER, auto_color INTEGER,  -- 자동으로 붙인 것
+  symbol INTEGER, color INTEGER, image TEXT);                         -- 지금 쓰는 것. image는 data/logos 안의 파일 이름
 ```
 - 프로젝트 이름은 `C:\project` 바로 아래 폴더 이름이다. 그 밖의 폴더는 마지막 폴더 이름을 쓴다.
 - `gone_why`와 `notified_at`은 2주 뒤 판단(요구사항 9절)에 쓴다.
@@ -121,3 +124,12 @@ CREATE TABLE source (name TEXT PRIMARY KEY, ok_at REAL, fail_at REAL, why TEXT);
 
 ## 9. 앱에서 열기 (W12)
 공식 링크는 찾지 못했다([외부링크] [Desktop](https://code.claude.com/docs/en/desktop)). 이 PC에서 열린 적이 있는 `claude://claude.ai/epitaxy/<앱 세션 ID>`를 쓰고, 옆에 **"이름과 폴더 복사"를 늘 함께 둔다.** 앱 세션 ID를 못 찾으면 복사만 보인다. ID는 `~/.claude/sessions/<pid>.json`에서 읽기만 한다. 둘 다 문서에 없는 방법이라 보조다.
+
+## 10. 프로젝트 로고 (W29)
+- 심볼 12개, 색 8짝을 화면 코드에 넣어 둔다. 그림과 색은 [견본](mockup.html)의 것을 쓴다.
+- **자동으로 붙이기:** 프로젝트가 처음 나왔을 때 한 번 정하고 저장한다. 아직 쓰지 않은 심볼과 색을 앞에서부터 고른다. 심볼이나 색이 모자라면 가장 적게 쓴 것을 고르되, 심볼과 색의 짝은 겹치지 않게 한다(96가지). 96개를 넘으면 겹칠 수 있다.
+- **바꾸기:** 심볼, 색, 이미지를 따로 바꾼다. 누르면 바로 저장되고 그 프로젝트의 모든 자리에 적용된다. 사용자가 다른 프로젝트와 같은 것을 고르면 막지 않는다.
+- **이미지:** PNG, JPEG, WebP만 받는다. 화면에서 가운데를 256x256으로 잘라 PNG로 바꾼 뒤 보낸다. 서버는 PNG가 맞는지와 크기(512KB까지)를 확인하고 `data/logos/`에 자기가 지은 이름으로 저장한다. SVG는 코드가 들어갈 수 있어 받지 않는다.
+- 이미지를 써도 방의 색은 고른 색 짝을 쓴다. 심볼을 다시 고르면 이미지는 쓰지 않는다.
+- **처음으로:** 자동으로 붙였던 심볼과 색으로 돌아가고 이미지 파일을 지운다.
+- 로고는 30일이 지나도 지우지 않는다. 이미지 파일을 읽지 못하면 심볼을 보인다.
