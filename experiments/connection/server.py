@@ -13,10 +13,15 @@
 계획의 한 칸
   permission: {"do": "allow" | "deny" | "hold", "delay": 초}
   question:   {"pick": [번호...], "delay": 초} | {"text": "직접 쓴 답", "delay": 초} | {"do": "hold"}
+              {"answers": [[번호...] | "직접 쓴 답", ...], "delay": 초}  질문마다 다르게 답한다
+              {"do": "release"}  앱에서 답하면 빈 응답으로 연결을 끝낸다
+              {"do": "freeze", "delay": 초}  그동안 서버 전체가 응답하지 않는다(멈춘 척)
+              {"do": "die"}  5초 뒤 서버가 갑자기 꺼진다
   wake:       {"text": "답", "delay": 초}
 계획이 비어 있으면 판단하지 않고 앱의 원래 흐름에 맡긴다. hold는 답하지 않고 끊길 때까지 기다린다.
 """
 import json
+import os
 import select
 import shutil
 import socket
@@ -38,6 +43,8 @@ CANCEL_AT = {}    # session_id -> 새 지시나 세션 끝이 온 시각
 PENDING = {}      # 요청 번호 -> 설명
 SESSIONS = {}     # session_id -> 마지막으로 훅이 온 시각
 COUNTER = [0]
+ANSWERED_AT = {}  # session_id -> 앱이 질문의 답을 받은 시각
+FROZEN = [0.0]    # 이 시각까지 아무 요청에도 답하지 않는다
 
 
 def log(kind, **kw):
@@ -73,9 +80,12 @@ def permission_answer(ev, step):
 def question_answer(ev, step):
     ti = ev.get("tool_input") or {}
     answers = {}
-    for q in ti.get("questions") or []:
+    for k, q in enumerate(ti.get("questions") or []):
         labels = [o["label"] for o in q.get("options") or []]
-        if "text" in step:
+        if "answers" in step:
+            one = step["answers"][k] if k < len(step["answers"]) else [1]
+            answers[q["question"]] = one if isinstance(one, str) else ", ".join(labels[i - 1] for i in one if i <= len(labels))
+        elif "text" in step:
             answers[q["question"]] = step["text"]
         else:
             picks = step["pick"] if q.get("multiSelect") else step["pick"][:1]
@@ -122,6 +132,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        while time.time() < FROZEN[0]:
+            time.sleep(0.2)
         if not self.allowed():
             return
         try:
@@ -156,6 +168,8 @@ class Handler(BaseHTTPRequestHandler):
         name = ev.get("hook_event_name")
         if name in ("UserPromptSubmit", "SessionEnd"):
             CANCEL_AT[sid] = time.time()
+        if name == "PostToolUse" and ev.get("tool_name") == "AskUserQuestion":
+            ANSWERED_AT[sid] = time.time()
         log("observe", n=n, session=sid, event=name, data={k: v for k, v in ev.items()
             if k not in ("session_id", "hook_event_name", "transcript_path", "cwd")}, cwd=ev.get("cwd"))
         self.reply(200)
@@ -184,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
         if step is None:
             log("hook_out", n=n, result="계획이 없어 앱에 맡김")
             return self.reply(200)
+        if step.get("do") in ("release", "freeze", "die"):
+            return self.fault(n, sid, step, t0)
         why = self.hold(n, f"{kind} {ev.get('tool_name')}", None if step.get("do") == "hold" else step.get("delay", 0))
         waited = round(time.time() - t0, 2)
         if why:
@@ -196,6 +212,26 @@ class Handler(BaseHTTPRequestHandler):
             log("hook_out", n=n, waited=waited, result=note)
         except OSError as e:
             log("hook_gone", n=n, waited=waited, why=type(e).__name__)
+
+    def fault(self, n, sid, step, t0):
+        """앱에서 답한 뒤 연결 끝내기, 서버 멈춤, 서버 꺼짐을 흉내 낸다. 답은 하지 않는다."""
+        if step["do"] == "die":
+            time.sleep(5)
+            log("server_die", n=n)
+            os._exit(1)
+        if step["do"] == "freeze":
+            FROZEN[0] = t0 + step["delay"]
+            time.sleep(step["delay"])
+        why = self.hold(n, step["do"], 600, lambda: "앱에서 답함" if ANSWERED_AT.get(sid, 0) > t0 else None)
+        waited = round(time.time() - t0, 2)
+        try:
+            if why == "client_gone":
+                raise ConnectionError
+            self.reply(200)
+            log("hook_out", n=n, waited=waited, result=f"빈 응답으로 끝냄({why})")
+        except OSError:
+            self.close_connection = True
+            log("hook_gone", n=n, waited=waited, why=why)
 
     def wait(self, n, sid, ev):
         t0 = time.time()
