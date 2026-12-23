@@ -141,7 +141,7 @@ function said(x, k) {
 }
 function form(x, q, k) {
   const a = answer(x).q[k];
-  const choice = (n, on, label, rec) => button("opt", `${k}:${n}`, { "aria-pressed": String(on) }, h("i"), h("span", null, label), rec && h("em", null, "권장"));
+  const choice = (n, on, label, rec, more) => button("opt", `${k}:${n}`, { "aria-pressed": String(on) }, h("i"), h("span", null, label, more && h("small", null, more)), rec && h("em", null, "권장"));
   let own = null;
   if (a.own) {
     own = h("textarea", { "data-own": k, rows: 2, maxlength: 4000, "aria-label": `${q.question} 직접 쓰기`, placeholder: "답을 써 주세요" });
@@ -149,7 +149,7 @@ function form(x, q, k) {
   }
   return [h("p", { class: "q" }, q.question), q.multi && h("p", { class: "hint" }, "여러 개 고를 수 있어요"),
     h("div", { class: q.multi ? "ch m" : "ch", role: "group", "aria-label": q.multi ? "여러 개 고르기" : "하나 고르기" },
-      q.options.map((o, n) => choice(n, a.on.has(n) && !a.own, o.label, o.recommended)), choice("own", a.own, "직접 쓰기"), own)];
+      q.options.map((o, n) => choice(n, a.on.has(n) && !a.own, o.label, o.recommended, o.description)), choice("own", a.own, "직접 쓰기"), own)];
 }
 const pasteText = x => `docs/decision.md의 "${x.title}"(Q${x.doc_no})에 "${said(x, 0)}"라고 답했어. 이어서 진행해 줘.`;
 const RESULT = {
@@ -187,11 +187,7 @@ const pill = (...kids) => h("p", { class: "pill" }, kids);
 const say = (x, ...kids) => h("div", { class: "msg" }, face(x, 32), h("div", { class: "b" }, kids));
 const backButton = () => slim() && button("back", "0", { class: "back", "aria-label": "목록으로" }, icon("back"));
 
-function background(x) {
-  const lines = x.background ? [x.background] : [];
-  for (const q of x.questions) for (const o of q.options) if (o.description) lines.push(`${o.label}: ${o.description}`);
-  return lines.join("\n") || "함께 온 설명이 없어요.";
-}
+const background = x => x.background || "함께 온 설명이 없어요.";
 function pickerBox(p) {
   const l = look(p);
   return h("div", { class: "pick", role: "dialog", "aria-label": `${p} 로고 바꾸기` },
@@ -233,7 +229,7 @@ function body(x) {
   const out = [isClosed(x) ? pill("답하지 않은 채 세션이 닫혔어요") : h("p", { class: "pill", "data-waited": x.since, "data-held": x === hold })];
   if (opened.has(x.key)) out.push(say(x, h("p", { class: "bg" }, background(x))));
   x.questions.forEach((q, k) => out.push(say(x, ask ? form(x, q, k) : [h("p", { class: "q" }, q.question), k === 0 && x.code && h("code", null, x.code),
-    !st && q.options.length > 0 && h("ul", { class: "opts" }, q.options.map(o => h("li", { class: o.recommended ? "rec" : null }, o.label, o.recommended && h("em", null, "권장"))))])));
+    !st && q.options.length > 0 && h("ul", { class: "opts" }, q.options.map(o => h("li", { class: o.recommended ? "rec" : null }, h("span", null, o.label, o.description && h("small", null, o.description)), o.recommended && h("em", null, "권장"))))])));
   for (const n of x.notes) out.push(pill(n));
   if (unsure(x)) out.push(pill("지금도 기다리는지 몰라요"));
   if (st) out.push(mine(x, st));
