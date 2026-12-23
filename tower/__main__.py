@@ -3,6 +3,8 @@
 python -m tower            켠다. Ctrl+C로 끈다
 python -m tower open       화면을 브라우저로 연다
 python -m tower stop       끈다
+python -m tower install    전역 설정에 더할 것을 보여 주고, 확인을 받아 더한다
+python -m tower uninstall  더한 것만 지운다
 """
 import logging
 import logging.handlers
@@ -81,6 +83,10 @@ def main(args):
         call("/control/stop", b"{}")
         print("관제탑을 껐어요.")
         return 0
+    if args in (["install"], ["uninstall"]):
+        from . import setup
+        DATA.mkdir(exist_ok=True)
+        return setup.run(args[0], load_tokens(DATA)["hook"])
     print(__doc__)
     return 2
 
