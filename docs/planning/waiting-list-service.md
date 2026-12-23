@@ -6,7 +6,7 @@
 
 | 함께 쓰는 문서 | 쓰임 |
 |---|---|
-| [요구사항](../requirements/waiting-list-requirements.md) | 무엇을 만들고 어떻게 확인하는지(W1~W27, WN1~WN9). 이 문서와 어긋나면 요구사항이 우선이다 |
+| [요구사항](../requirements/waiting-list-requirements.md) | 무엇을 만들고 어떻게 확인하는지(W1~W28, WN1~WN9). 이 문서와 어긋나면 요구사항이 우선이다 |
 | [시작 프롬프트](waiting-list-start-prompt.md) | 새 프로젝트의 세션에 붙여 넣을 글 |
 
 표시: "확인"은 공식 문서나 이 PC에서 본 것, `[추정]`은 근거 없이 판단한 것, "제안"은 설계 때 바꿔도 되는 것이다.
