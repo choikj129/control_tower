@@ -23,6 +23,8 @@ PLANS = {
     "question7": {"question": [{"pick": [2], "delay": 10}, {"pick": [3], "delay": 10}, {"pick": [1, 3], "delay": 10},
                                {"text": "직접 쓴 답: 고양이 두 마리", "delay": 10}, {"pick": [2], "delay": 10},
                                {"pick": [3], "delay": 40}, {"do": "hold"}]},
+    # 마지막 실험: 다른 길(PreToolUse)로 질문 2번, 이어서 30초씩 깨우기 5번
+    "final": {"question": [{"pick": [2], "delay": 15}] * 2, "wake": [{"text": t, "delay": 30} for t in W]},
     # 명령줄 점검
     "smoke-permission": {"permission": [{"do": "allow", "delay": 2}, {"do": "deny", "delay": 2}]},
 }
