@@ -13,15 +13,16 @@ PLANS = {
     "clear": {"permission": [], "question": [], "wake": []},
     # 바깥에서만 답하기
     "permission5": {"permission": [A, D, A, D, A]},
-    "question5": {"question": [{"pick": [2], "delay": 10}, {"pick": [3], "delay": 10}, {"pick": [1, 3], "delay": 10},
-                               {"text": "직접 쓴 답: 고양이 두 마리", "delay": 10}, {"pick": [2], "delay": 10}]},
     # 1분씩 5번, 그 뒤 15분 기다린 답 1번
     "wake5": {"wake": [{"text": t, "delay": 60} for t in W] + [{"text": "오래 기다린 답: 수요일", "delay": 900}]},
     # 앱에서 먼저 답하기
     "permission-hold": {"permission": [{"do": "hold"}] * 3},
     # 앱에서 먼저 답한 뒤 서버가 늦게 반대로 답한다
     "permission-late": {"permission": [{"do": "deny", "delay": 40}, {"do": "allow", "delay": 40}]},
-    "question-hold": {"question": [{"do": "hold"}] * 3},
+    # 앞의 다섯은 서버가 답하고, 여섯째는 앱에서 답한 뒤 서버가 늦게 다르게 답하고, 일곱째는 앱에서만 답한다
+    "question7": {"question": [{"pick": [2], "delay": 10}, {"pick": [3], "delay": 10}, {"pick": [1, 3], "delay": 10},
+                               {"text": "직접 쓴 답: 고양이 두 마리", "delay": 10}, {"pick": [2], "delay": 10},
+                               {"pick": [3], "delay": 40}, {"do": "hold"}]},
     # 명령줄 점검
     "smoke-permission": {"permission": [{"do": "allow", "delay": 2}, {"do": "deny", "delay": 2}]},
 }

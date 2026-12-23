@@ -204,7 +204,7 @@ Claude 앱의 세션들
 | `SessionEnd` | `reason` | 정리. 기본 제한 시간이 1.5초다. 훅에 `timeout`을 적으면 60초까지 늘어난다(재확인) |
 
 - 공통으로 `session_id`, `transcript_path`, `cwd`가 온다. `cwd`는 작업 도중 바뀔 수 있어 `SessionStart` 때 값을 기준으로 삼는다.
-- 권한을 허락한 직후를 알려 주는 이벤트는 따로 없다. `PermissionDenied`는 자동 모드가 거부했을 때만 돈다. 앱의 창에서 거부한 것은 `Interrupt`의 `permission_denied`로 알 수 있을지도 모른다(재확인). 거부로 **차례가 끝날 때만** 오므로, 앱의 [거부]가 여기에 해당하는지는 실험에서 확인한다. 모든 도구에 `PostToolUse`를 걸면 도구를 쓸 때마다 프로그램이 뜬다. `claude agents --json`이 `waiting`에서 벗어났는지로 확인하는 편이 낫다(제안).
+- 권한을 허락한 직후를 알려 주는 이벤트는 따로 없다. `PermissionDenied`는 자동 모드가 거부했을 때만 돈다. 앱의 창에서 거부한 것은 `Interrupt`의 `permission_denied`로 0.1초 안에 알 수 있다(2026-12-23 실험에서 확인). 모든 도구에 `PostToolUse`를 걸면 도구를 쓸 때마다 프로그램이 뜬다. `claude agents --json`이 `waiting`에서 벗어났는지로 확인하는 편이 낫다(제안).
 - 답을 기다리지 않는 `command` 훅은 `async: true`로 둔다. `http` 훅에는 `async`가 없으므로 서버가 바로 빈 응답(2xx)을 돌려준다. 비슷한 Python 훅은 한 번에 약 0.16초 걸렸다.
 - `Notification`의 `idle_prompt`는 터미널과 백그라운드 세션용이다. 앱에서는 기대하지 않는다.
 - 대화 기록 파일(`~/.claude/projects/…jsonl`)의 형식은 내부용이라 바뀔 수 있다. 핵심 기능에 쓰지 않는다.
