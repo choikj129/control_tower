@@ -26,9 +26,11 @@ PLANS = {
     # 마지막 실험: 다른 길(PreToolUse)로 질문 2번, 이어서 30초씩 깨우기 5번
     "final": {"question": [{"pick": [2], "delay": 15}] * 2, "wake": [{"text": t, "delay": 30} for t in W]},
     # 웹에서 답하기를 만들기 전 시험 1: 네 번 모두 앱에서 답한다. 연결 끝내기 2번, 서버 멈춤, 서버 꺼짐
+    # 멈춘 90초 안에 넷째 창까지 답하면 넷째 창에서는 서버가 꺼지지 않는다(실제로 그랬다). 그래서 꺼짐은 시험 2 끝에도 있다
     "web-faults": {"question": [{"do": "release"}, {"do": "release"}, {"do": "freeze", "delay": 90}, {"do": "die"}]},
-    # 시험 2: 40분 기다린 답, 이어서 한 창에 질문 셋(하나, 여러 개, 직접 쓰기)
-    "web-long": {"question": [{"pick": [2], "delay": 2400}, {"answers": [[2], [1, 3], "직접 쓴 답: 토요일은 빼고"], "delay": 15}]},
+    # 시험 2: 40분 기다린 답, 한 창에 질문 셋(하나, 여러 개, 직접 쓰기), 창이 떠 있을 때 서버 꺼짐(앱에서 답한다)
+    "web-long": {"question": [{"pick": [2], "delay": 2400}, {"answers": [[2], [1, 3], "직접 쓴 답: 토요일은 빼고"], "delay": 15},
+                              {"do": "die"}]},
     # 명령줄 점검
     "smoke-permission": {"permission": [{"do": "allow", "delay": 2}, {"do": "deny", "delay": 2}]},
 }
