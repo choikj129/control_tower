@@ -1,6 +1,6 @@
 # 관제탑
 Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다리는 일만** 한 목록에 모아 알리고, 답을 그 세션에 돌려주는 서비스.
-지금 단계: **1단계 설계가 승인됐다. 다음은 구현과 검증**(시작 프롬프트 3번). 화면은 디자인을 따로 정한 뒤 만든다(시작 프롬프트 2-1번).
+지금 단계: **1단계 설계가 승인됐다. 다음은 구현과 검증**(시작 프롬프트 3번). 화면 디자인도 확정됐다(Q12).
 
 ## 문서
 | 문서 | 언제 읽나 |
@@ -10,7 +10,7 @@ Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다�
 | docs/planning/waiting-list-start-prompt.md | 다음 단계 세션에 붙여 넣을 글 |
 | docs/design/architecture.md | 구조, 훅, 상태 맞추기, 보안, 고장 났을 때 |
 | docs/design/data-and-rules.md | 자료 모양, 사라짐·합치기·순서·알림 규칙 |
-| docs/design/screen.md, mockup.html | 화면에 담을 것과 참고용 초안(디자인 확정 전) |
+| docs/design/screen.md, mockup.html | 확정한 화면 설계와 눌러 볼 수 있는 견본 |
 | docs/design/global-settings.md, kickoff-skill.md | 전역 설정에 더할 것과 되돌리는 방법, 스킬 글 |
 | docs/design/traceability.md | 요구사항마다 설계한 곳과 시험 방법 |
 | docs/research/ask-window-test.md | 선택 질문 창으로 묻게 하는 규칙의 시험 결과 |
