@@ -344,15 +344,25 @@ class App:
         self.board._set(i, answer_in="web", answer_why="", answer_state="")
 
     def _risk(self, item):
-        """결정 문서에만 적힌 위험한 일을 묻는 것일 수 있나. 세션 폴더와 그 위 폴더, 세션이 고친 문서를 지금 읽어 본다.
-        worktree의 문서도 여기서 본다. 확실하지 않으면 막는다."""
+        """결정 문서에만 적힌 위험한 일을 묻는 것일 수 있나. 세션 폴더와 그 위 폴더, 그 저장소의 모든 worktree,
+        같은 프로젝트의 세션들이 고친 문서를 지금 읽어 본다. 확실하지 않으면 막는다."""
         if why := self.board.risky_doc(item):
             return why
         s = self.board.sessions.get(item["session_id"]) or {}
         folders = [Path(c) for c in {s.get("cwd"), s.get("now_cwd")} if c]
         if not folders:
             return WHY_KIND
-        paths = {p / "docs" / "decision.md" for f in folders for p in (f, *f.parents)} | {Path(p) for p in s.get("edited", {})}
+        root = Path(self.board.root)
+        try:
+            near = {p for f in folders for p in (f, *f.parents)} | {root / item["project"]}
+            if root in near and any(f == root or f in root.parents for f in folders):
+                near |= {p for p in root.iterdir() if p.is_dir()}       # 여러 프로젝트를 함께 다루는 세션
+            paths = {t / "docs" / "decision.md" for p in near for t in watch.trees(p)}
+        except (OSError, ValueError):
+            return WHY_UNREAD
+        for other in self.board.sessions.values():
+            if other is s or other.get("project") == item["project"]:
+                paths |= {Path(p) for p in other.get("edited", {})}
         for path in paths:
             if not path.is_file():
                 continue

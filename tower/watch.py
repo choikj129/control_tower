@@ -70,6 +70,22 @@ def moved(path):
         return 0
 
 
+def trees(folder):
+    """이 폴더와, 같은 저장소의 다른 작업 폴더(본 폴더와 worktree). worktree는 프로젝트 폴더 밖에도 있어 git이 적어 둔 곳을 읽는다."""
+    folder = Path(folder)
+    out, git = {folder, *folder.glob(".claude/worktrees/*")}, folder / ".git"
+    if git.is_file():                            # worktree 안이다. 본 저장소를 가리키는 글이 들어 있다
+        git = folder / git.read_text("utf-8").partition("gitdir:")[2].strip()
+        common = git / "commondir"
+        git = git / common.read_text("utf-8").strip() if common.is_file() else git
+    if git.is_dir():
+        git = git.resolve()
+        out |= {git.parent, *git.parent.glob(".claude/worktrees/*")}
+        for f in git.glob("worktrees/*/gitdir"):
+            out.add((f.parent / f.read_text("utf-8").strip()).parent)
+    return out
+
+
 class Docs:
     """결정 문서의 수정 시각을 보고 바뀐 것만 읽는다."""
 

@@ -16,3 +16,4 @@
 - Q13 (차단) 프로젝트 로고를 붙이고 바꾸는 방법 → 자동으로 붙이고 화면에서 심볼, 색, 내 이미지로 바꿀 수 있게 함 — 프로젝트가 늘어도 할 일이 없음. 요구사항 W29로 더함. 적용: requirements/waiting-list-requirements.md, design/screen.md, design/data-and-rules.md, design/mockup.html (2026-12-23)
 - Q14 (차단) 웹에서 답하기를 어디까지 앞당길지 → 작업 도중의 선택 질문과 결정 문서의 질문만 1단계로 옮김. 권한 허용·거부와 쉬는 세션 깨우기는 2주 써 본 뒤 정함. 선택 질문의 답을 기다리는 훅 한 칸을 전역 설정에 더하고, 결정 문서의 답 줄을 쓰는 것도 함께 승인 — 질문 대부분이 선택 질문으로 오고, 권한과 깨우기는 쓸 일에 비해 위험이 큼. 적용: requirements/waiting-list-requirements.md, design/web-answer.md, design/global-settings.md (2026-12-23)
 - Q15 (차단) 웹에서 답하는 칸의 모양 → 확정: 질문 말풍선 안에서 고르거나 직접 쓰고, 보낸 답은 내 말풍선과 도착 표시로 보임 — 질문이 여러 개여도 어느 질문의 답인지 헷갈리지 않음. 적용: design/screen.md, design/mockup.html (2026-12-23)
+- Q16 (차단) 세 번째 검증에서 남은 문제를 한 번 더 고칠지 → 한 번 더 고치기: worktree의 결정 문서까지 읽고, 고친 문서 목록을 저장하고, 빠진 말을 다시 막은 뒤 고친 곳만 다시 검증 — 앱에서만 승인할 일은 어떤 경로로도 웹에서 승인하지 않는다는 요구사항(W20)을 지키려고. 적용: design/web-answer.md, tower/app.py, tower/watch.py (2026-12-23)

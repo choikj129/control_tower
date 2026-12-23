@@ -1,6 +1,7 @@
 """선택 질문에 웹에서 답하기(W15, W18~W20)의 자동 시험. 답을 기다리는 훅은 실제 연결로 띄운다."""
 import json
 import socket
+import shutil
 import threading
 import time
 import unittest
@@ -325,6 +326,51 @@ class NotHeld(Waiting):
         asked("위 폴더에서?", self.root)
         asked("다른 폴더에서 고침?", self.root / "time_tracker",
               before=lambda sid: self.hook(done("Edit", {"file_path": str(main)}, sid=sid, cwd=str(self.root / "time_tracker"))))
+
+    def test_risky_doc_in_other_tree(self):
+        """W20: 다른 세션이 worktree에 올린 위험한 결정. 프로젝트 폴더 밖의 worktree와 반대 방향도 본다"""
+        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n"
+        main, far = self.root / "workout_coach", self.root.parent / (self.root.name + "_far")
+        self.addCleanup(shutil.rmtree, far, True)
+        meta = main / ".git" / "worktrees" / "far"
+        for d in (meta, main / ".claude" / "worktrees" / "in" / "docs", far / "docs", main / "docs", self.root / "time_tracker"):
+            d.mkdir(parents=True)
+        (meta / "gitdir").write_text(f"{far.as_posix()}/.git\n", encoding="utf-8")
+        (meta / "commondir").write_text("../..\n", encoding="utf-8")
+        (far / ".git").write_text(f"gitdir: {meta.as_posix()}\n", encoding="utf-8")
+
+        def sent(title, cwd):
+            sid = "t" + str(len(self.entry))
+            self.entry[sid] = {"entrypoint": "claude-desktop"}
+            self.rows.append(row(sid, status="waiting", cwd=str(cwd)))
+            self.hook(ev("UserPromptSubmit", sid=sid, prompt="해 줘", cwd=str(cwd)))
+            e = request("AskUserQuestion", ask(title), sid=sid, cwd=str(cwd))
+            t = threading.Thread(target=lambda: self.hook(e, "/hook/ask", timeout=20), daemon=True)
+            t.start()
+            find = lambda s: [i for i in s["items"] if i["title"] == title and (i["answer_in"] == "web" or not t.is_alive())]
+            state = self.send(find(self.until(find))[0], {"picks": [0]})["state"]
+            t.join(3)
+            return state
+        for n, (tree, cwds) in enumerate(((main / ".claude" / "worktrees" / "in", (main, self.root, far)), (far, (main, self.root, main / "src")),
+                                          (main, (far, far / "src")))):
+            f = tree / "docs" / "decision.md"
+            f.write_text(risky, encoding="utf-8")
+            for m, cwd in enumerate(cwds):
+                self.assertEqual(sent(f"{n}-{m} 제안대로 할까요?", cwd), "app", (tree, cwd))
+            self.assertEqual(sent(f"{n} 다른 프로젝트?", self.root / "time_tracker"), "sent")
+            f.unlink()
+            self.app.look_docs()
+        self.assertEqual(sent("이제 없음?", main), "sent")
+
+    def test_edited_is_kept(self):
+        """W20: 관제탑을 다시 켜도 세션이 고친 결정 문서를 기억한다"""
+        f = self.root / "elsewhere" / "deep" / "docs" / "decision.md"
+        f.parent.mkdir(parents=True)
+        self.hook(done("Write", {"file_path": str(f)}))
+        self.until(lambda s: self.app.board.sessions.get("s1", {}).get("edited"))
+        self.app.look_agents()
+        saved = {s["id"]: s for s in self.app.store.load()[0]}
+        self.assertEqual(list(saved["s1"]["edited"]), [str(f).lower()])
 
     def test_half_letter(self):
         """되돌려 줄 수 없는 반쪽 글자가 있으면 붙잡지 않는다"""
