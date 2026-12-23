@@ -1,6 +1,6 @@
 # 1단계 설계: 자료와 규칙
 
-구조는 [구조와 연결](architecture.md)에 있다. 여기 규칙은 모두 코드로 쓰고 AI를 부르지 않는다.
+구조는 [구조와 연결](architecture.md)에, 답을 전하는 규칙은 [웹에서 답하기](web-answer.md)에 있다. 여기 규칙은 모두 코드로 쓰고 AI를 부르지 않는다.
 
 ## 1. 종류
 | 종류 | 값 | 알아내는 곳 | 어디에 보이나 |
@@ -31,9 +31,12 @@ CREATE TABLE session (
 CREATE TABLE item (
   key TEXT PRIMARY KEY,  -- 세션 ID + 종류 + 내용의 해시. 결정은 문서 경로 + 질문 번호
   kind TEXT, project TEXT, session_id TEXT, title TEXT, detail TEXT,
-  questions TEXT,        -- 선택 질문의 원래 모양(JSON). 선택지와 권장안이 들어 있다
+  questions TEXT,        -- 선택 질문의 모양(JSON). 비밀값을 가린 것. 답할 때 쓰는 원래 입력은 메모리에만 둔다
   doc_path TEXT, doc_no TEXT, merged_into TEXT,
   since REAL, urgent INTEGER DEFAULT 0, answer_in TEXT DEFAULT 'app',
+  answer_why TEXT,       -- app인 이유
+  answer_state TEXT,     -- sent | received | failed | saved | save_failed. 답의 글은 저장하지 않는다
+  answered_in TEXT,      -- app | web
   state TEXT,            -- waiting | closed(닫힌 세션에 남음) | gone
   gone_at REAL, gone_why TEXT, notified_at REAL, notify_skip TEXT);
 CREATE TABLE event (at REAL, session_id TEXT, name TEXT, note TEXT);  -- 원문 없이 이름과 시각
@@ -43,7 +46,7 @@ CREATE TABLE logo (
   symbol INTEGER, color INTEGER, image TEXT);                         -- 지금 쓰는 것. image는 data/logos 안의 파일 이름
 ```
 - 프로젝트 이름은 `C:\project` 바로 아래 폴더 이름이다. 그 밖의 폴더는 마지막 폴더 이름을 쓴다.
-- `gone_why`와 `notified_at`은 2주 뒤 판단(요구사항 9절)에 쓴다.
+- `gone_why`, `notified_at`, `answer_why`, `answered_in`은 2주 뒤 판단(요구사항 9절)에 쓴다.
 
 ## 3. 상태가 바뀌는 규칙
 | 온 것 | 세션 | 항목 |
@@ -51,7 +54,7 @@ CREATE TABLE logo (
 | `UserPromptSubmit`, 사람이 쓴 글 | 일하는 중. 마지막 지시와 시작 시각을 남김 | 이 세션의 항목을 모두 지움(결정 문서 항목은 남김) |
 | `UserPromptSubmit`, 자동 글(아래 설명) | 일하는 중. 마지막 지시는 그대로 | 그대로 |
 | `PermissionRequest` | 기다리는 중 | 권한 요청이나 선택 질문을 만듦 |
-| `PostToolUse`의 `AskUserQuestion`, `ExitPlanMode` | 일하는 중 | 그 항목을 지움(앱에서 답함) |
+| `PostToolUse`의 `AskUserQuestion`, `ExitPlanMode` | 일하는 중 | 그 항목을 지움. 웹에서 보낸 답과 같으면 웹에서 답한 것, 아니면 앱에서 답한 것 |
 | `PostToolUse`의 `Write`, `Edit` | 일하는 중 | 결정 문서면 다시 읽고, 새 질문에 이 세션을 적음 |
 | 마무리 요약 | 그대로 | `Stop`이 올 때까지 들고 있음 |
 | `Stop` | 쉬는 중. `background_tasks`가 있으면 일하는 중 | 들고 있던 요약으로 `closing`, `proposal`, `done` 가운데 하나를 만듦. 세션마다 하나이고 새것이 앞엣것을 바꿈 |

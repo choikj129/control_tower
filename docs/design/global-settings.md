@@ -1,11 +1,11 @@
 # 1단계 설계: 전역 설정에 더할 것
 
-상태: 승인(2026-12-23, Q10·Q11). **아직 아무것도 넣지 않았다.** 구현 단계에서 아래 표의 때에 넣는다(WN8).
+상태: 승인(2026-12-23, Q10·Q11, 답을 기다리는 훅은 Q14). **아직 아무것도 넣지 않았다.** 구현 단계에서 아래 표의 때에 넣는다(WN8).
 원래 있던 훅과 글은 한 줄도 바꾸지 않고 더하기만 한다.
 
 | 바꿀 곳 | 더하는 것 | 넣는 때 |
 |---|---|---|
-| `~/.claude/settings.json` | 훅 8칸(아래 1절) | 서버가 다 만들어지고, 꺼진 상태와 멈춘 상태의 시험을 통과한 뒤 |
+| `~/.claude/settings.json` | 훅 9칸(아래 1절) | 8칸은 서버가 다 만들어지고, 꺼진 상태와 멈춘 상태의 시험을 통과한 뒤. 답을 기다리는 한 칸은 [웹에서 답하기](web-answer.md) 8절의 시험도 통과한 뒤 |
 | `~/.claude/CLAUDE.md` | 선택 질문 창으로 묻게 하는 규칙(2절) | 위와 같은 날. 비교가 흐려지지 않게 한다 |
 | `~/.claude/skills/kickoff/SKILL.md` | [지시를 돕는 스킬](kickoff-skill.md) | 위와 같은 날 |
 
@@ -13,7 +13,10 @@
 각 이벤트의 목록 **맨 뒤에** 한 칸씩 더한다. `<훅 토큰>`은 이 PC에서 만든 무작위 값으로 바꾼다. 문서와 git에는 적지 않는다.
 ```json
 {
-  "PermissionRequest": [{"hooks": [H]}],
+  "PermissionRequest": [
+    {"hooks": [H]},
+    {"matcher": "AskUserQuestion", "hooks": [W]}
+  ],
   "PostToolUse": [
     {"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": [H]},
     {"matcher": "mcp__ccd_turn__(wrap_up|update_plan)", "hooks": [H]}
@@ -25,15 +28,19 @@
   "SessionEnd": [{"hooks": [H]}]
 }
 ```
-`H`는 모두 같다.
+`H`는 모두 같다. `W`는 웹의 답을 기다리는 한 칸이다.
 ```json
 {"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}
+```
+```json
+{"type": "http", "url": "http://127.0.0.1:8780/hook/ask", "timeout": 3600, "headers": {"X-Tower-Token": "<훅 토큰>"}}
 ```
 
 **모든 프로젝트의 앱 세션에 생기는 일**
 - 관제탑이 켜져 있으면 지시, 권한 요청, 질문, 차례의 마지막 글이 이 PC의 관제탑에 전해진다. 밖으로 나가지 않는다.
 - 꺼져 있으면 훅이 바로 실패하고 세션은 평소처럼 이어진다. 대화 기록 파일에는 연결 실패가 남는다(연결 실험에서 본 것).
 - 연결은 되는데 답이 없는 고장이면 위 도구를 쓸 때마다 최대 2초 늦는다.
+- 선택 질문에서는 관제탑이 최대 55분 동안 웹의 답을 기다린다. 앱의 창은 그동안에도 떠 있고 먼저 답한 쪽이 적용된다. 데스크톱 앱이 아닌 세션(터미널 등)은 기다리지 않는다.
 
 ## 2. 선택 질문 창 규칙
 `~/.claude/CLAUDE.md`의 "사용자 검토 사항" 절 뒤에 `experiments/ask-window/rule.md`의 글을 그대로 더한다.
@@ -54,5 +61,5 @@
 ## 4. 넣는 순서와 되돌리는 방법
 1. `settings.json`과 `CLAUDE.md`를 `~/.claude/backups/control-tower/`에 복사한다.
 2. `python -m tower install`이 더할 내용을 보여 주고, 확인을 받은 뒤 더한다. JSON을 다시 읽어 원래 훅이 하나도 달라지지 않았는지 비교해 보인다.
-3. 되돌리기: `python -m tower uninstall`이 주소가 `http://127.0.0.1:8780/hook`인 훅, 더한 규칙 글, `kickoff` 스킬만 지운다. 다른 훅은 건드리지 않는다. 그 뒤에 사용자가 고친 내용이 있을 수 있어 백업을 통째로 덮어쓰지 않는다.
+3. 되돌리기: `python -m tower uninstall`이 주소가 `http://127.0.0.1:8780/hook`과 `http://127.0.0.1:8780/hook/ask`인 훅, 더한 규칙 글, `kickoff` 스킬만 지운다. 다른 훅은 건드리지 않는다. 그 뒤에 사용자가 고친 내용이 있을 수 있어 백업을 통째로 덮어쓰지 않는다.
 4. 급할 때는 관제탑을 끄기만 해도 된다. 세션은 평소처럼 움직인다.

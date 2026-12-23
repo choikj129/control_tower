@@ -14,3 +14,4 @@
 - Q11 (차단) 휴대폰 알림을 받을 곳 → 지금 쓰는 ntfy 주제를 함께 씀 — 휴대폰에서 새로 할 일이 없음. 적용: design/global-settings.md (2026-12-23)
 - Q12 (차단) 화면 디자인 → 확정: 세션마다 대화방이 하나인 메신저 모양, 프로젝트마다 서비스 로고 같은 심볼과 색 — 사용자가 시안을 여러 번 고쳐 정함. 오피스 화면과 캐릭터는 쓰지 않음. 적용: design/screen.md, design/mockup.html (2026-12-23)
 - Q13 (차단) 프로젝트 로고를 붙이고 바꾸는 방법 → 자동으로 붙이고 화면에서 심볼, 색, 내 이미지로 바꿀 수 있게 함 — 프로젝트가 늘어도 할 일이 없음. 요구사항 W29로 더함. 적용: requirements/waiting-list-requirements.md, design/screen.md, design/data-and-rules.md, design/mockup.html (2026-12-23)
+- Q14 (차단) 웹에서 답하기를 어디까지 앞당길지 → 작업 도중의 선택 질문과 결정 문서의 질문만 1단계로 옮김. 권한 허용·거부와 쉬는 세션 깨우기는 2주 써 본 뒤 정함. 선택 질문의 답을 기다리는 훅 한 칸을 전역 설정에 더하고, 결정 문서의 답 줄을 쓰는 것도 함께 승인 — 질문 대부분이 선택 질문으로 오고, 권한과 깨우기는 쓸 일에 비해 위험이 큼. 적용: requirements/waiting-list-requirements.md, design/web-answer.md, design/global-settings.md (2026-12-23)
