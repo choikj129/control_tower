@@ -5,6 +5,7 @@ import shutil
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tests.test_app import Running
@@ -351,12 +352,15 @@ class NotHeld(Waiting):
             state = self.send(find(self.until(find))[0], {"picks": [0]})["state"]
             t.join(3)
             return state
-        for n, (tree, cwds) in enumerate(((main / ".claude" / "worktrees" / "in", (main, self.root, far)), (far, (main, self.root, main / "src")),
+        for n, (tree, cwds) in enumerate(((main / ".claude" / "worktrees" / "in", (main, self.root, self.root.parent, far)), (far, (main, self.root, main / "src")),
                                           (main, (far, far / "src")))):
             f = tree / "docs" / "decision.md"
             f.write_text(risky, encoding="utf-8")
             for m, cwd in enumerate(cwds):
                 self.assertEqual(sent(f"{n}-{m} 제안대로 할까요?", cwd), "app", (tree, cwd))
+                if tree != main:
+                    why = next(i["why"] for i in self.state()["items"] if i["title"].startswith(f"{n}-{m} "))
+                    self.assertIn(str(Path("docs", "decision.md")), why)
             self.assertEqual(sent(f"{n} 다른 프로젝트?", self.root / "time_tracker"), "sent")
             f.unlink()
             self.app.look_docs()

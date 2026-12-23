@@ -355,7 +355,7 @@ class App:
         root = Path(self.board.root)
         try:
             near = {p for f in folders for p in (f, *f.parents)} | {root / item["project"]}
-            if root in near and any(f == root or f in root.parents for f in folders):
+            if any(f == root or f in root.parents for f in folders):
                 near |= {p for p in root.iterdir() if p.is_dir()}       # 여러 프로젝트를 함께 다루는 세션
             paths = {t / "docs" / "decision.md" for p in near for t in watch.trees(p)}
         except (OSError, ValueError):
@@ -368,9 +368,9 @@ class App:
                 continue
             parsed, error = watch.Docs.read(path)
             if error:
-                return WHY_UNREAD
+                return f"{WHY_UNREAD} ({path})"
             if any(why_only(q["title"], q["raw"]) for q in parsed["questions"]):
-                return WHY_DOC
+                return f"{WHY_DOC} ({path})"     # worktree의 문서는 목록에 없어서 어디인지 알린다
         return ""
 
     def _let_go(self, key, why=""):
