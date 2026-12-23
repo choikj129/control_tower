@@ -1,0 +1,137 @@
+"""글을 다루는 규칙: 비밀값 가리기, 쉬운 제목, 자동 글 가려내기, 앱에서만 승인할 일. AI를 부르지 않는다."""
+import re
+from pathlib import PureWindowsPath
+
+HIDDEN = "(가림)"
+_SECRETS = [
+    re.compile(r"-----BEGIN[^-]*-----.*?(?:-----END[^-]*-----|\Z)", re.S),
+    re.compile(r"\b(?:sk-|ghp_|github_pat_|AKIA|eyJ)[A-Za-z0-9_\-.]{6,}"),
+    re.compile(r"(?i)(\bbearer\s+)[^\s\"',;]+"),
+    re.compile(r"(?i)((?:password|passwd|token|secret|api[_-]?key)[\"']?\s*[=:]\s*[\"']?)[^\s\"',;&]+"),
+]
+
+
+def mask(value):
+    """글, 목록, 사전 안의 비밀값으로 보이는 글을 가린다."""
+    if isinstance(value, str):
+        for r in _SECRETS:
+            value = r.sub(lambda m: (m.group(1) if m.re.groups else "") + HIDDEN, value)
+        return value
+    if isinstance(value, list):
+        return [mask(v) for v in value]
+    if isinstance(value, dict):
+        return {mask(k): mask(v) for k, v in value.items()}
+    return value
+
+
+def first_line(text, limit=80):
+    line = next((x.strip() for x in str(text or "").splitlines() if x.strip()), "")
+    return line if len(line) <= limit else line[:limit - 1] + "…"
+
+
+# --- 자동 글 ---------------------------------------------------------------
+_REMINDER = re.compile(r"^\s*<system-reminder[^>]*>.*?</system-reminder[^>]*>", re.S)
+_AUTO = ("<task-notification", "<side-sessions-event", "<ci-monitor-event", "The app was quit while you were working.")
+
+
+def human_prompt(text):
+    """사람이 쓴 지시면 그 글을, 앱이 스스로 보낸 글이면 빈 글을 돌려준다."""
+    text = str(text or "")
+    while True:
+        cut = _REMINDER.sub("", text, count=1)
+        if cut == text:
+            break
+        text = cut
+    text = text.strip()
+    return "" if text.startswith(_AUTO) else text
+
+
+# --- 쉬운 제목 -------------------------------------------------------------
+_TEST = re.compile(r"(?i)\b(?:pytest|unittest|jest|vitest|npm (?:run )?test|pnpm (?:run )?test|yarn test|gradlew(?:\.bat)?\s+\S*test\w*|mvn test|go test|cargo test|dotnet test)\b")
+_PUSH = re.compile(r"(?i)\bgit\b[^|;&]*\bpush\b")
+_DELETE = re.compile(r"(?i)(?:^|[\s;&|(])(?:rm|del|rmdir|rd|Remove-Item)\s")
+FAILURES = {
+    "rate_limit": "사용 한도에 걸려 멈췄어요",
+    "server_error": "서버 오류로 멈췄어요",
+    "overloaded": "서버 오류로 멈췄어요",
+    "authentication_failed": "로그인이나 결제를 확인해야 해요",
+    "oauth_org_not_allowed": "로그인이나 결제를 확인해야 해요",
+    "billing_error": "로그인이나 결제를 확인해야 해요",
+}
+WAITING_FOR = {
+    "permission prompt": "권한 요청",
+    "input needed": "선택 질문",
+    "sandbox request": "실행 환경의 허락 요청",
+    "worker request": "하위 작업의 요청",
+    "dialog open": "열려 있는 창",
+}
+
+
+def _object_mark(word):
+    """받침이 있으면 을, 없으면 를. 한글이 아니면 을(를)."""
+    code = ord(word[-1]) - 0xAC00 if word else -1
+    return "을(를)" if not 0 <= code < 11172 else "을" if code % 28 else "를"
+
+
+def permission_title(tool, data):
+    data = data if isinstance(data, dict) else {}
+    if tool in ("Bash", "PowerShell"):
+        cmd = str(data.get("command") or "")
+        if _PUSH.search(cmd):
+            return "원격 저장소에 올려도 될까요?"
+        if _DELETE.search(cmd):
+            return "파일을 지워도 될까요?"
+        if _TEST.search(cmd):
+            return "테스트를 실행해도 될까요?"
+        said = first_line(data.get("description"), 60).rstrip(".")
+        return f"{said}{_object_mark(said)} 실행해도 될까요?" if said else "명령을 실행해도 될까요?"
+    if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        name = PureWindowsPath(str(data.get("file_path") or data.get("notebook_path") or "")).name
+        return f"{name}{_object_mark(name)} 고쳐도 될까요?" if name else "파일을 고쳐도 될까요?"
+    if tool == "ExitPlanMode":
+        return "이 계획대로 진행해도 될까요?"
+    return "다른 앱의 기능을 써도 될까요?" if str(tool).startswith("mcp__") else "이 기능을 써도 될까요?"
+
+
+def permission_code(tool, data):
+    """제목 아래에 그대로 보일 원래 명령."""
+    data = data if isinstance(data, dict) else {}
+    if tool == "ExitPlanMode":
+        return ""
+    for key in ("command", "file_path", "notebook_path", "url", "pattern", "path"):
+        if data.get(key):
+            return str(data[key])
+    return str(tool or "")
+
+
+_RECOMMENDED = re.compile(r"\s*[(（\[]\s*(?:recommended|권장|추천)\s*[)）\]]\s*", re.I)
+
+
+def split_recommended(label):
+    """선택지 이름에서 (권장) 표시를 떼고, 있었는지 함께 돌려준다."""
+    clean = _RECOMMENDED.sub(" ", str(label or "")).strip()
+    return clean, clean != str(label or "").strip()
+
+
+# --- 앱에서만 승인할 일 (docs/design/web-answer.md 5절) -----------------------
+APP_ONLY = {
+    "원격에 올리는 일": ["push", "푸시", "푸쉬", "pull request", "merge", "머지", "병합", "원격 저장소"],
+    "밖으로 내보내는 일": ["배포", "deploy", "release", "릴리스", "출시", "publish", "게시", "공개", "발송", "전송", "메일",
+                     "메시지 보내", "업로드"],
+    "돈이 드는 일": ["결제", "구매", "구독", "과금", "유료", "요금", "송금", "주문", "payment", "billing"],
+    "계정이나 권한을 바꾸는 일": ["계정", "로그인", "권한", "비밀번호", "비밀값", "토큰", "api 키", "password", "secret", "token",
+                       "credential"],
+    "지우는 일": ["삭제", "지우", "지울", "제거", "초기화", "덮어쓰", "이력 재작성", "delete", "remove", "drop", "reset --hard",
+              "force"],
+}
+_PR = re.compile(r"(?<![A-Za-z])pr(?![A-Za-z])", re.I)
+
+
+def app_only(*texts):
+    """앱에서만 승인할 일로 보이면 무슨 일인지, 아니면 빈 글을 돌려준다. 대소문자와 띄어쓰기는 가리지 않는다."""
+    whole = "\n".join(str(t or "") for t in texts)
+    flat = re.sub(r"\s+", "", whole).lower()
+    for what, words in APP_ONLY.items():
+        if any(w.replace(" ", "") in flat for w in words):
+            return what
+    return "원격에 올리는 일" if _PR.search(whole) else ""

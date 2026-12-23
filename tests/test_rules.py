@@ -1,0 +1,448 @@
+"""자료 규칙의 자동 시험. 시각과 입력을 정해 넣고 결과만 본다. 실행: python -X utf8 -m unittest"""
+import unittest
+
+from tower import docs, notify, text
+from tower.rules import DAY, Board
+
+T0 = 1_800_000_000.0
+WT = "C:\\project\\workout_coach"
+TT = "C:\\project\\time_tracker"
+
+
+def ev(name, sid="s1", cwd=WT, **kw):
+    return {"hook_event_name": name, "session_id": sid, "cwd": cwd, **kw}
+
+
+def ask(*questions, multi=False):
+    return {"questions": [{"question": q, "header": "h", "multiSelect": multi,
+                           "options": [{"label": "가 (Recommended)", "description": "a"}, {"label": "나", "description": "b"}]}
+                          for q in questions]}
+
+
+def request(tool, data, **kw):
+    return ev("PermissionRequest", tool_name=tool, tool_input=data, **kw)
+
+
+def done(tool, data, response=None, **kw):
+    return ev("PostToolUse", tool_name=tool, tool_input=data, tool_response=response, **kw)
+
+
+def row(sid="s1", status="busy", cwd=WT, name="이름", **kw):
+    return {"sessionId": sid, "cwd": cwd, "status": status, "name": name, "kind": "interactive", **kw}
+
+
+def doc(*questions, answer=""):
+    out = "# 사용자 결정 대기\n\n## 질문\n\n"
+    for no, title in questions:
+        out += (f"### Q{no}. {title}\n- 상태: 대기 | 등급: 차단 | 생성: 2026-12-23 10:00\n- 배경: 배경 글\n- 제안: B. 둘째\n"
+                f"- 선택지:\n  - A. 첫째\n  - B. 둘째\n- 근거: 까닭\n\n※ 답변:{answer}\n\n")
+    return docs.parse(out + "## 가정 (검토 대기)\n\n### A1. 가정 하나\n- 상태: 검토 대기\n\n※ 검토:\n")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.b = Board()
+
+    def feed(self, *events, at=T0):
+        out = []
+        for n, e in enumerate(events):
+            out = self.b.handle(e, at + n * 0.1)
+        return out
+
+    def kinds(self):
+        return [i["kind"] for i in self.b.waiting()]
+
+
+class Appear(Base):
+    def test_each_kind(self):
+        """W5: 다섯 종류가 모두 나온다"""
+        self.feed(ev("UserPromptSubmit", prompt="해 줘"), request("Bash", {"command": "pytest -q"}))
+        self.feed(request("AskUserQuestion", ask("요일?"), sid="s2", cwd=TT), at=T0 + 1)
+        self.feed(ev("StopFailure", sid="s3", error="rate_limit"))
+        self.feed(done("mcp__ccd_turn__wrap_up", {"recap": "r", "ask": "할까요?", "blocked": True}, sid="s4"), ev("Stop", sid="s4"))
+        self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "정할 것")), T0)
+        self.assertEqual(self.kinds(), ["permission", "question", "closing", "decision", "failure"])
+
+    def test_without_app_tool(self):
+        """WN7: 앱 내부 도구가 없어도 나머지는 나온다"""
+        self.feed(ev("Stop", last_assistant_message="다 했어요. 이것도 할까요?"))
+        self.assertEqual(self.kinds(), [])
+        self.assertEqual([k for k, *_ in self.b.later(T0 + 1)], ["done"])
+
+    def test_plan_and_tools(self):
+        self.feed(done("mcp__ccd_turn__update_plan", {"items": [{"content": "하나", "status": "in_progress"}, {"content": "둘", "status": "pending"}]}))
+        self.assertEqual(self.b.sessions["s1"]["step"], "하나")
+        self.feed(done("mcp__ccd_turn__update_plan", {"advance": True}))
+        self.assertEqual(self.b.sessions["s1"]["step"], "둘")
+
+    def test_proposal_is_later(self):
+        self.feed(done("mcp__ccd_turn__wrap_up", {"recap": "r", "ask": "이것도 할까요?"}), ev("Stop"))
+        self.assertEqual(self.kinds(), [])
+        self.assertEqual(self.b.later(T0 + 1)[0][:2], ("proposal", "끝내면서 한 제안"))
+
+    def test_second_stop_keeps_question(self):
+        """응답 규칙 훅 때문에 Stop이 두 번 와도, 자동 알림으로 차례가 돌아도 남긴 질문은 그대로다"""
+        self.feed(done("mcp__ccd_turn__wrap_up", {"recap": "r", "ask": "할까요?", "blocked": True}), ev("Stop"), ev("Stop"))
+        self.feed(ev("UserPromptSubmit", prompt="<task-notification>x</task-notification>"), ev("Stop", last_assistant_message="끝"), at=T0 + 9)
+        self.assertEqual(self.kinds(), ["closing"])
+
+
+class Titles(Base):
+    def test_titles(self):
+        """W6: 번호나 도구 이름만 나오지 않는다"""
+        cases = {
+            ("Bash", "pytest -q"): "테스트를 실행해도 될까요?", ("Bash", "npm test"): "테스트를 실행해도 될까요?",
+            ("PowerShell", ".\\gradlew.bat testDebug"): "테스트를 실행해도 될까요?", ("Bash", "npm run test -- a"): "테스트를 실행해도 될까요?",
+            ("Bash", "git push origin main"): "원격 저장소에 올려도 될까요?", ("Bash", "cd a && git push"): "원격 저장소에 올려도 될까요?",
+            ("Bash", "git -C a push"): "원격 저장소에 올려도 될까요?", ("Bash", "rm -rf a"): "파일을 지워도 될까요?",
+            ("PowerShell", "Remove-Item a"): "파일을 지워도 될까요?", ("Bash", "cd a; del b"): "파일을 지워도 될까요?",
+            ("Bash", "node x.js"): "명령을 실행해도 될까요?", ("Bash", "echo form "): "명령을 실행해도 될까요?",
+        }
+        for (tool, cmd), want in cases.items():
+            self.assertEqual(text.permission_title(tool, {"command": cmd}), want, cmd)
+        self.assertEqual(text.permission_title("Bash", {"command": "x", "description": "폴더 보기"}), "폴더 보기를 실행해도 될까요?")
+        self.assertEqual(text.permission_title("Bash", {"command": "x", "description": "버전 확인"}), "버전 확인을 실행해도 될까요?")
+        self.assertIn("a.py", text.permission_title("Edit", {"file_path": "C:\\x\\a.py"}))
+        self.assertIn("a.py", text.permission_title("Write", {"file_path": "C:/x/a.py"}))
+        self.assertEqual(text.permission_title("ExitPlanMode", {}), "이 계획대로 진행해도 될까요?")
+        self.assertEqual(text.permission_title("mcp__slack__send", {}), "다른 앱의 기능을 써도 될까요?")
+        self.assertEqual(text.permission_title("WebFetch", {"url": "x"}), "이 기능을 써도 될까요?")
+        self.assertEqual(text.permission_code("WebFetch", {"url": "https://x"}), "https://x")
+
+    def test_recommended(self):
+        self.feed(request("AskUserQuestion", ask("요일?")))
+        o = self.b.waiting()[0]["questions"][0]["options"]
+        self.assertEqual([(x["label"], x["recommended"]) for x in o], [("가", True), ("나", False)])
+
+    def test_failure_names(self):
+        for error, want in (("rate_limit", "사용 한도"), ("server_error", "서버 오류"), ("billing_error", "로그인이나 결제"), ("xx", "오류로")):
+            b = Board()
+            b.handle(ev("StopFailure", error=error), T0)
+            self.assertIn(want, b.waiting()[0]["title"])
+
+
+class Order(Base):
+    def test_order(self):
+        """W7: 급함, 작업 도중, 남긴 질문, 결정, 실패. 같은 종류는 오래된 것부터"""
+        self.feed(ev("StopFailure", sid="f", error="x"), at=T0)
+        self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "정할 것")), T0 + 1)
+        self.feed(done("mcp__ccd_turn__wrap_up", {"ask": "할까요?", "blocked": True}, sid="c"), ev("Stop", sid="c"), at=T0 + 2)
+        self.feed(request("AskUserQuestion", ask("늦은 질문?"), sid="q"), at=T0 + 4)
+        self.feed(request("Bash", {"command": "x"}, sid="p"), at=T0 + 3)
+        self.assertEqual(self.kinds(), ["permission", "question", "closing", "decision", "failure"])
+        fail = self.b.waiting()[-1]
+        self.b._set(fail, urgent=1)
+        self.assertEqual(self.kinds()[0], "failure")
+        self.b._set(fail, urgent=0)
+        self.assertEqual(self.kinds()[-1], "failure")
+
+
+class Disappear(Base):
+    def test_answered_in_app(self):
+        q = ask("요일?")
+        self.feed(request("AskUserQuestion", q), done("AskUserQuestion", {**q, "answers": {"요일?": "나"}}))
+        i = next(iter(self.b.items.values()))
+        self.assertEqual((i["state"], i["gone_why"], i["answered_in"]), ("gone", "answered", "app"))
+
+    def test_web_answer(self):
+        q = ask("요일?")
+        self.feed(request("AskUserQuestion", q))
+        i = self.b.waiting()[0]
+        from tower.rules import digest
+        i.update(answer_state="sent", sent_digest=digest({"요일?": "나"}), sent_at=T0)
+        self.b.agents([row(status="busy")], T0 + 6, T0 + 6)
+        self.assertEqual(i["state"], "waiting")
+        self.feed(done("AskUserQuestion", {**q, "answers": {"요일?": "나"}}), at=T0 + 7)
+        self.assertEqual((i["answer_state"], i["answered_in"]), ("received", "web"))
+
+    def test_app_beats_web(self):
+        q = ask("요일?")
+        self.feed(request("AskUserQuestion", q))
+        i = self.b.waiting()[0]
+        i.update(answer_state="sent", sent_digest="x", sent_at=T0)
+        self.feed(done("AskUserQuestion", {**q, "answers": {"요일?": "가"}}))
+        self.assertEqual((i["answer_state"], i["answered_in"]), ("already", "app"))
+
+    def test_permission_by_status(self):
+        """권한 허락은 상태로 안다. 요청 직후 늦게 바뀐 상태로 잘못 지우지 않는다"""
+        self.feed(request("Bash", {"command": "x"}))
+        self.b.agents([row(status="busy")], T0 + 0.3, T0 + 0.8)
+        self.assertEqual(self.kinds(), ["permission"])
+        self.b.agents([row(status="waiting", waitingFor="permission prompt")], T0 + 3, T0 + 3.5)
+        self.assertEqual(self.kinds(), ["permission"])
+        self.b.agents([row(status="busy")], T0 + 6, T0 + 6.5)
+        self.assertEqual(self.kinds(), [])
+
+    def test_quick_permission(self):
+        """기다리는 상태를 한 번도 못 봤어도 5초가 지나 일하고 있으면 지운다(10초 안)"""
+        self.feed(request("Bash", {"command": "x"}))
+        self.b.agents([row(status="busy")], T0 + 6, T0 + 6.5)
+        self.assertEqual(self.kinds(), [])
+
+    def test_two_permissions(self):
+        self.feed(request("Bash", {"command": "x"}), request("Bash", {"command": "y"}), request("Bash", {"command": "y"}))
+        self.b.agents([row(status="waiting")], T0 + 3, T0 + 3)
+        self.assertEqual(len(self.b.waiting()), 2)
+
+    def test_interrupt_and_prompt(self):
+        self.feed(request("Bash", {"command": "x"}), ev("Interrupt", reason="permission_denied"))
+        self.assertEqual(self.kinds(), [])
+        self.feed(done("mcp__ccd_turn__wrap_up", {"ask": "할까요?", "blocked": True}), ev("Stop"), ev("UserPromptSubmit", prompt="응"))
+        self.assertEqual(self.kinds(), [])
+
+    def test_auto_prompt_keeps(self):
+        self.feed(done("mcp__ccd_turn__wrap_up", {"ask": "할까요?", "blocked": True}), ev("Stop"))
+        for p in ("<task-notification>", "<system-reminder>a</system-reminder>\n<side-sessions-event>", "<system-reminder>a</system-reminder>",
+                  "The app was quit while you were working. Please continue from where you left off."):
+            self.feed(ev("UserPromptSubmit", prompt=p))
+            self.assertEqual(self.kinds(), ["closing"], p)
+        self.feed(ev("UserPromptSubmit", prompt="<system-reminder>a</system-reminder>\n응 해 줘"))
+        self.assertEqual(self.kinds(), [])
+        self.assertEqual(self.b.sessions["s1"]["last_prompt"], "응 해 줘")
+
+    def test_close_and_reopen(self):
+        """W9: 닫힌 세션의 질문은 남고, 권한은 지운다. 같은 폴더의 같은 이름 세션이 다시 물으면 바뀐다"""
+        self.b.agents([row(status="waiting", name="기록")], T0, T0)
+        self.feed(request("AskUserQuestion", ask("요일?")), request("Bash", {"command": "x"}))
+        self.feed(ev("SessionEnd"), at=T0 + 1)
+        self.assertEqual(self.kinds(), [])
+        self.assertEqual([i["kind"] for i in self.b.closed()], ["question"])
+        self.b.agents([row(sid="s9", status="busy", name="기록")], T0 + 5, T0 + 5)
+        self.assertEqual(len(self.b.closed()), 1)
+        self.feed(request("AskUserQuestion", ask("요일?"), sid="s9"), at=T0 + 6)
+        self.assertEqual((len(self.b.closed()), self.kinds()), (0, ["question"]))
+
+    def test_missing_twice(self):
+        self.b.agents([row()], T0, T0)
+        self.feed(request("AskUserQuestion", ask("요일?")))
+        self.b.agents([], T0 + 30, T0 + 30)
+        self.assertEqual(self.kinds(), ["question"])
+        self.b.agents([], T0 + 60, T0 + 60)
+        self.assertEqual((self.kinds(), len(self.b.closed())), ([], 1))
+
+    def test_leftover_expires(self):
+        self.feed(request("AskUserQuestion", ask("요일?")), ev("SessionEnd"))
+        self.b.sweep(T0 + 6 * DAY)
+        self.assertEqual(len(self.b.closed()), 1)
+        self.b.sweep(T0 + 8 * DAY)
+        self.assertEqual(len(self.b.closed()), 0)
+        self.assertEqual(len(self.b.sweep(T0 + 40 * DAY)[0]), 1)
+
+
+class Unknown(Base):
+    def test_unknown(self):
+        """W13: 받은 훅 없이 기다리면 모름. 한 번만 보고 정하지 않는다"""
+        r = [row(status="waiting", waitingFor="input needed")]
+        self.b.agents(r, T0, T0)
+        self.assertEqual(self.kinds(), [])
+        self.b.agents(r, T0 + 3.5, T0 + 3.5)
+        self.assertEqual(self.kinds(), ["unknown"])
+        self.assertEqual(self.b.waiting()[0]["detail"]["waiting_for"], "선택 질문")
+        self.b.agents(r, T0 + 7, T0 + 7)
+        self.assertEqual(len(self.b.waiting()), 1)
+        self.b.agents([row(status="busy")], T0 + 10, T0 + 10)
+        self.assertEqual(self.kinds(), [])
+
+    def test_known_replaces(self):
+        r = [row(status="waiting")]
+        self.b.agents(r, T0, T0)
+        self.b.agents(r, T0 + 4, T0 + 4)
+        self.feed(request("AskUserQuestion", ask("요일?")), at=T0 + 5)
+        self.assertEqual(self.kinds(), ["question"])
+
+    def test_three_failures(self):
+        self.feed(request("AskUserQuestion", ask("요일?")))
+        for n in range(3):
+            self.assertFalse(self.b.unsure())
+            self.b.agents_failed("시간 초과", T0 + n)
+        self.assertTrue(self.b.unsure())
+        self.assertEqual(self.kinds(), ["question"])
+        self.b.agents([row(status="waiting")], T0 + 9, T0 + 9)
+        self.assertFalse(self.b.unsure())
+
+    def test_silent(self):
+        e = {"s1": {"entrypoint": "claude-desktop"}}
+        self.b.agents([row(status="busy")], T0, T0, e)
+        self.b.agents([row(status="idle")], T0 + 30, T0 + 30, e)
+        self.assertFalse(self.b.silent)
+        self.b.agents([row(status="idle")], T0 + 60, T0 + 60, e)
+        self.assertTrue(self.b.silent)
+        self.feed(ev("UserPromptSubmit", prompt="a"), at=T0 + 70)
+        self.assertFalse(self.b.silent)
+
+    def test_not_silent_when_heard(self):
+        e = {"s1": {"entrypoint": "claude-desktop"}}
+        self.b.agents([row(status="busy")], T0, T0, e)
+        self.feed(ev("Stop"), at=T0 + 20)
+        for n in (30, 60, 90):
+            self.b.agents([row(status="idle")], T0 + n, T0 + n, e)
+        self.assertFalse(self.b.silent)
+
+    def test_restart(self):
+        """다시 켜면 이미 풀린 것은 지우고, 남은 질문은 앱에서만 답한다"""
+        self.b.agents([row(status="waiting"), row(sid="s2", status="waiting")], T0, T0)
+        self.feed(request("AskUserQuestion", ask("요일?")), request("AskUserQuestion", ask("색?"), sid="s2"))
+        n = Board()
+        n.restore([dict(s) for s in self.b.sessions.values()], [dict(i) for i in self.b.items.values()], T0 + 100)
+        n.agents([row(status="waiting"), row(sid="s2", status="busy")], T0 + 101, T0 + 101)
+        self.assertEqual([i["title"] for i in n.waiting()], ["요일?"])
+        self.assertIn("다시 켜기 전", n.waiting()[0]["answer_why"])
+
+
+class Merge(Base):
+    PATH = WT + "\\docs\\decision.md"
+
+    def write_doc(self, *qs, sid="s1", at=T0 + 1):
+        read = self.feed(done("Edit", {"file_path": self.PATH}, sid=sid), at=at)
+        self.assertEqual(read, [self.PATH])
+        self.b.doc(self.PATH, "workout_coach", doc(*qs), at)
+
+    def start(self):
+        self.b.doc(self.PATH, "workout_coach", doc(), T0, first=True)
+        self.feed(ev("UserPromptSubmit", prompt="해 줘"))
+
+    def test_same_count(self):
+        self.start()
+        self.write_doc((1, "시작 요일"))
+        self.feed(request("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 2)
+        self.assertEqual(self.kinds(), ["question"])
+        self.assertTrue(self.b.in_doc(self.b.waiting()[0]))
+        self.feed(done("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 3)
+        self.assertEqual(self.kinds(), ["decision"])
+
+    def test_other_count(self):
+        self.start()
+        self.write_doc((1, "시작 요일"), (2, "묶는 기준"))
+        self.feed(request("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 2)
+        self.assertEqual(self.kinds(), ["question", "decision", "decision"])
+
+    def test_number_or_title(self):
+        self.start()
+        self.write_doc((1, "시작 요일"), (12, "묶는 기준"))
+        self.feed(request("AskUserQuestion", ask("Q12는 어떻게 할까요?")), at=T0 + 2)
+        self.assertEqual([(i["kind"], i["doc_no"]) for i in self.b.waiting()], [("question", ""), ("decision", "1")])
+
+    def test_other_session(self):
+        self.start()
+        self.feed(ev("UserPromptSubmit", sid="s2", prompt="x"))
+        self.write_doc((1, "시작 요일"), sid="s2")
+        self.feed(request("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 2)
+        self.assertEqual(self.kinds(), ["question", "decision"])
+
+
+class Notify(Base):
+    def test_two_minutes(self):
+        """W10"""
+        self.feed(request("AskUserQuestion", ask("비밀 질문?")))
+        self.assertEqual(self.b.due(T0 + 119), [])
+        due = self.b.due(T0 + 121)
+        self.assertEqual(notify.words(notify.count(due)), "workout_coach: 선택 질문 1건")
+        self.b.notified(due, T0 + 121)
+        self.assertEqual(self.b.due(T0 + 500), [])
+
+    def test_answered_before(self):
+        q = ask("요일?")
+        self.feed(request("AskUserQuestion", q))
+        self.feed(done("AskUserQuestion", q), at=T0 + 118)
+        self.assertEqual(self.b.due(T0 + 200), [])
+
+    def test_group(self):
+        self.feed(request("AskUserQuestion", ask("a?")), request("Bash", {"command": "x"}, sid="s2", cwd=TT),
+                  request("Bash", {"command": "y"}, sid="s2", cwd=TT))
+        self.assertEqual(notify.words(notify.count(self.b.due(T0 + 130))), "workout_coach: 선택 질문 1건 / time_tracker: 권한 요청 2건")
+
+    def test_decision_told_by_other_tool(self):
+        self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "x")), T0)
+        self.b.doc("C:\\project\\ai_capabilities\\docs\\decision.md", "ai_capabilities", doc((1, "x")), T0)
+        self.assertEqual([i["project"] for i in self.b.due(T0 + 1e9)], ["ai_capabilities"])
+
+    def test_merged_not_told(self):
+        m = Merge()
+        m.b = self.b
+        m.start()
+        m.write_doc((1, "시작 요일"))
+        self.feed(request("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 2)
+        self.assertEqual(self.b.due(T0 + 500), [])
+
+    def test_restart_not_again(self):
+        self.feed(request("AskUserQuestion", ask("a?")))
+        self.b.notified(self.b.due(T0 + 130), T0 + 130)
+        n = Board()
+        n.restore([dict(s) for s in self.b.sessions.values()], [dict(i) for i in self.b.items.values()], T0 + 200)
+        self.assertEqual(n.due(T0 + 300), [])
+
+    def test_restart_old(self):
+        self.feed(request("AskUserQuestion", ask("a?")))
+        n = Board()
+        n.restore([dict(s) for s in self.b.sessions.values()], [dict(i) for i in self.b.items.values()], T0 + 4000)
+        self.assertEqual(n.due(T0 + 4001), [])
+
+    def test_later_not_told(self):
+        self.feed(ev("Stop", last_assistant_message="끝"))
+        self.assertEqual(self.b.due(T0 + 1000), [])
+
+
+class Docs(Base):
+    def test_fields(self):
+        q = doc((3, "정할 것"))["questions"][0]
+        self.assertEqual((q["no"], q["background"], q["answerable"]), ("3", "배경 글", True))
+        self.assertEqual([(o["label"], o["recommended"]) for o in q["options"]], [("첫째", False), ("둘째", True)])
+
+    def test_answered(self):
+        self.assertEqual(doc((1, "a"), answer=" A로 해 줘")["questions"], [])
+        self.assertEqual(doc((1, "a"), answer="\nA로 해 줘")["questions"], [])
+
+    def test_old_heading_and_crlf(self):
+        d = docs.parse("## Q7. 옛 양식\r\n\r\n설명\r\n\r\n※ 답변:\r\n")
+        self.assertEqual([q["no"] for q in d["questions"]], ["7"])
+
+    def test_unreadable(self):
+        with self.assertRaises(docs.Unreadable):
+            docs.parse("# 확인할 것\n- 이것\n")
+
+    def test_code_fence(self):
+        self.assertEqual(docs.parse("## 질문\n```\n### Q1. 예시\n※ 답변:\n```\n")["questions"], [])
+
+    def test_gone_when_answered(self):
+        p = "C:\\project\\a\\docs\\decision.md"
+        self.b.doc(p, "a", doc((1, "x"), (2, "y")), T0)
+        self.b.doc(p, "a", doc((2, "y")), T0 + 5)
+        self.assertEqual([i["doc_no"] for i in self.b.waiting()], ["2"])
+        self.b.doc(p, "a", None, T0 + 6, error="읽지 못함")
+        self.assertEqual(len(self.b.waiting()), 1)
+        self.assertEqual(self.b.later(T0)[-1][0], "unreadable")
+
+
+class Secrets(unittest.TestCase):
+    def test_mask(self):
+        for s in ("sk-abcdefghij", "ghp_abcdefghij", "github_pat_abcdefgh", "AKIAABCDEFGHIJ", "eyJabcdef.ghi", "Bearer abcdefg",
+                  "password=hunter2", 'api_key: "zzz999"', "TOKEN=qwerty", "secret=xx1"):
+            out = text.mask({"a": [s]})["a"][0]
+            self.assertIn("(가림)", out, s)
+            for part in ("abcdef", "hunter2", "zzz999", "qwerty", "xx1", "ABCDEFGH"):
+                self.assertNotIn(part, out, s)
+        self.assertNotIn("abc", text.mask("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"))
+        self.assertEqual(text.mask("보통 글"), "보통 글")
+
+    def test_items_are_masked(self):
+        b = Board()
+        b.handle(request("Bash", {"command": "curl -H 'Authorization: Bearer abcdefg'", "description": "x"}), T0)
+        b.handle(request("AskUserQuestion", ask("password=hunter2 맞나요?"), sid="s2"), T0)
+        b.handle(ev("UserPromptSubmit", sid="s3", prompt="token=qwerty 써"), T0)
+        b.handle(ev("Stop", sid="s4", last_assistant_message="password=hunter2"), T0)
+        b.handle(ev("StopFailure", sid="s5", error="x", last_assistant_message="token=qwerty"), T0)
+        s = str(b.items) + str(b.sessions)
+        for x in ("abcdefg", "hunter2", "qwerty"):
+            self.assertNotIn(x, s)
+
+
+class AppOnly(unittest.TestCase):
+    def test_words(self):
+        for s in ("push할까요", "Pull  Request", "PR을 올릴까요", "PR 올려", "배 포", "구독할까요", "API키 바꾸기", "파일을 지울까요", "RESET --HARD"):
+            self.assertTrue(text.app_only("x", s), s)
+        for s in ("한 주의 시작 요일", "print 함수", "프로젝트 폴더", "색을 고를까요"):
+            self.assertFalse(text.app_only(s), s)
+
+
+if __name__ == "__main__":
+    unittest.main()

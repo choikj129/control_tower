@@ -1,0 +1,89 @@
+"""관제탑 켜고 끄기.
+
+python -m tower            켠다. Ctrl+C로 끈다
+python -m tower open       화면을 브라우저로 연다
+python -m tower stop       끈다
+"""
+import logging
+import logging.handlers
+import sys
+import urllib.error
+import urllib.request
+import webbrowser
+
+from .app import BASE, PORT, App, load_tokens
+
+DATA = BASE / "data"
+
+
+def run():
+    from .server import Server
+    DATA.mkdir(exist_ok=True)
+    handler = logging.handlers.RotatingFileHandler(DATA / "tower.log", maxBytes=500_000, backupCount=1, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    logging.getLogger("tower").addHandler(handler)
+    logging.getLogger("tower").setLevel(logging.INFO)
+    if running():                                # 자료를 둘이 함께 쓰지 않게 먼저 본다
+        print("관제탑이 이미 켜져 있어요. 화면은 python -m tower open 으로 열어요.")
+        return 0
+    app = App(DATA)
+    try:
+        server = Server(app)
+    except OSError:
+        app.store.close()
+        print(f"포트 {PORT}을 다른 프로그램이 쓰고 있어 켜지 못했어요.")
+        return 1
+    app.start()
+    logging.getLogger("tower").info("켜짐")
+    print(f"관제탑을 켰어요. 화면은 다른 터미널에서 python -m tower open 으로 열어요. 끄려면 Ctrl+C를 눌러요. (127.0.0.1:{PORT})", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    server.server_close()
+    app.close()
+    logging.getLogger("tower").info("꺼짐")
+    print("관제탑을 껐어요.")
+    return 0
+
+
+def call(path, data=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=data,
+                                 headers={"X-Tower-Token": load_tokens(DATA)["page"]})
+    return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=3)
+
+
+def running():
+    if not (DATA / "tokens.json").exists():
+        return False
+    try:
+        call("/")
+    except urllib.error.HTTPError as e:
+        return e.headers.get("Server", "").startswith("tower")
+    except OSError:
+        return False
+    return True
+
+
+def main(args):
+    if not args:
+        return run()
+    if args == ["open"]:
+        if not running():
+            print("관제탑이 꺼져 있어요. python -m tower 로 켜 주세요.")
+            return 1
+        webbrowser.open(f"http://127.0.0.1:{PORT}/?t={load_tokens(DATA)['page']}")
+        return 0
+    if args == ["stop"]:
+        if not running():
+            print("관제탑이 이미 꺼져 있어요.")
+            return 0
+        call("/control/stop", b"{}")
+        print("관제탑을 껐어요.")
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
