@@ -19,6 +19,8 @@ PLANS = {
     "wake5": {"wake": [{"text": t, "delay": 60} for t in W] + [{"text": "오래 기다린 답: 수요일", "delay": 900}]},
     # 앱에서 먼저 답하기
     "permission-hold": {"permission": [{"do": "hold"}] * 3},
+    # 앱에서 먼저 답한 뒤 서버가 늦게 반대로 답한다
+    "permission-late": {"permission": [{"do": "deny", "delay": 40}, {"do": "allow", "delay": 40}]},
     "question-hold": {"question": [{"do": "hold"}] * 3},
     # 명령줄 점검
     "smoke-permission": {"permission": [{"do": "allow", "delay": 2}, {"do": "deny", "delay": 2}]},

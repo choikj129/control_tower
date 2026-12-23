@@ -1,6 +1,6 @@
 # 연결 실험 (0단계)
 
-상태: **진행 중**(2026-12-23 시작). 앱 실험은 3번(권한에 바깥에서 답)까지 했다.
+상태: **진행 중**(2026-12-23 시작). 앱 실험은 4번(권한에 앱에서 먼저 답)의 허락까지 했다. 거부는 다시 시험한다.
 기준은 [요구사항](../requirements/waiting-list-requirements.md) 5절의 0단계 표, 방법은 [설명서](../planning/waiting-list-service.md) 8절이다.
 환경: Windows 11, Claude Code 2.1.346, Python 3.11.1, 시험 서버 `127.0.0.1:8791`.
 
@@ -22,6 +22,7 @@
 | `experiments/connection/configure.py` | 실험에 맞는 훅을 켠다. `off`는 설정을 지운다 |
 | `experiments/connection/server.py` | 받은 훅과 시각을 `logs/events.jsonl`에 남기고 정한 답을 준다. 허락할 수 있는 명령은 `python --version`뿐이다 |
 | `experiments/connection/plan.py` | 답할 순서를 넣거나 서버를 끈다 |
+| `experiments/connection/show.py` | 서버 기록을 읽기 쉽게 보여 준다 |
 | `experiments/connection/waiter.py` | 쉬는 세션을 깨우는 `Stop` 훅 |
 
 ## 순서
@@ -101,3 +102,16 @@
 - 상태: 기다리는 동안 `status`는 `waiting`, `waitingFor`는 `permission prompt`였다. 1초마다 읽은 값이라 최대 1초쯤 늦게 잡힌다.
 - `Notification`(`permission_prompt`)은 매번 요청 6초 뒤에 왔다.
 - 창이 요청 즉시 떴는지는 앱 실험 4에서 확인한다.
+
+### 4. 권한에 앱에서 먼저 답하기 — 허락은 됨, 거부는 시험 전
+2026-12-23 15:49:56 ~ 15:50:51. 서버는 답하지 않고 기다렸다(`hold`).
+
+| 번 | 세션 | 요청이 옴 | 사용자가 한 일 | 서버가 본 것 |
+|---|---|---|---|---|
+| 1 | `0fe579` | 15:49:57.505 | 차례를 멈춤(다른 세션에 붙여 넣어서) | 15:50:02.949 `Interrupt`(`source: user`, `reason: stop`), 0.08초 뒤 훅의 연결이 끊김 |
+| 2 | `eaf5a3` | 15:50:14.441 | 허락 | 15:50:21.117 `PostToolUse`, 1초 안에 `status`가 `busy` |
+| 3 | `eaf5a3` | 15:50:22.890 | 허락 | 15:50:28.843 `PostToolUse`, 1초 안에 `status`가 `busy` |
+| 4 | `eaf5a3` | 15:50:30.680 | 거부를 부탁했으나 기록은 허락(실행됨) | 답할 칸이 1번에서 하나 쓰여 서버는 기다리지 않음 |
+
+- 서버가 기다리는 동안에도 앱에서 허락하면 그대로 이어진다(2번 가운데 2번).
+- **앱에서 답해도 기다리던 훅의 연결은 끊기지 않는다.** 2번과 3번의 연결은 세션을 닫은 15:50:51까지 36.8초, 28.3초 남아 있었다. 그래서 앱에서 답한 것은 연결의 끊김이 아니라 `PostToolUse`나 `status` 변화로 알아내야 한다. 관제탑은 이미 답한 요청에 늦게 답하지 않도록 직접 연결을 끝내야 한다.
