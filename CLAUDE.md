@@ -1,6 +1,6 @@
 # 관제탑
 Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다리는 일만** 한 목록에 모아 알리고, 답을 그 세션에 돌려주는 서비스.
-지금 단계: **1단계 설계가 승인됐다. 다음은 구현과 검증**(시작 프롬프트 3번). 선택 질문과 결정 문서에 웹에서 답하기도 1단계에 들어 있다(Q14). 화면 디자인은 답하는 칸까지 모두 확정됐다(Q12, Q15).
+지금 단계: **1단계를 만들고 전역 설정에 넣었다. 실제 앱 세션으로 확인하는 중**(시작 프롬프트 3번의 5). 선택 질문과 결정 문서에 웹에서 답하기도 1단계에 들어 있다(Q14). 화면 디자인은 답하는 칸까지 모두 확정됐다(Q12, Q15).
 
 ## 문서
 | 문서 | 언제 읽나 |
@@ -11,8 +11,9 @@ Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다�
 | docs/design/architecture.md | 구조, 훅, 상태 맞추기, 보안, 고장 났을 때 |
 | docs/design/data-and-rules.md | 자료 모양, 사라짐·합치기·순서·알림 규칙 |
 | docs/design/screen.md, mockup.html | 확정한 화면 설계와 눌러 볼 수 있는 견본 |
-| docs/design/web-answer.md | 웹에서 답하기: 답을 전하는 길, 앱에서만 승인할 일, 만들기 전에 할 시험 |
+| docs/design/web-answer.md | 웹에서 답하기: 답을 전하는 길, 앱에서만 승인할 일, 만들기 전에 한 시험의 결과 |
 | docs/design/global-settings.md, kickoff-skill.md | 전역 설정에 더할 것과 되돌리는 방법, 스킬 글 |
+| docs/guide/usage.md | 켜고 끄기, 전역 설정에 넣고 되돌리기, 이상할 때, 알려진 한계 |
 | docs/design/traceability.md | 요구사항마다 설계한 곳과 시험 방법 |
 | docs/research/ask-window-test.md | 선택 질문 창으로 묻게 하는 규칙의 시험 결과 |
 | docs/research/connection-test.md | 연결 실험의 준비, 순서, 결과 |
