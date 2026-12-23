@@ -1,6 +1,6 @@
 # 관제탑
 Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다리는 일만** 한 목록에 모아 알리고, 답을 그 세션에 돌려주는 서비스.
-지금 단계: **0단계 연결 실험이 끝났다. 다음은 1단계 설계와 화면 견본**(시작 프롬프트 2번). 서비스 본체는 아직 만들지 않는다.
+지금 단계: **1단계 설계와 화면 견본이 승인을 기다린다**(docs/decision.md). 승인되면 1단계 구현과 검증(시작 프롬프트 3번). 서비스 본체는 아직 만들지 않는다.
 
 ## 문서
 | 문서 | 언제 읽나 |
@@ -8,6 +8,12 @@ Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다�
 | docs/requirements/waiting-list-requirements.md | 무엇을 만들고 어떻게 확인하는지. 다른 문서와 다르면 이것이 우선 |
 | docs/planning/waiting-list-service.md | 서비스 설명, 훅 연결 방법(7절), 실험 방법(8절) |
 | docs/planning/waiting-list-start-prompt.md | 다음 단계 세션에 붙여 넣을 글 |
+| docs/design/architecture.md | 구조, 훅, 상태 맞추기, 보안, 고장 났을 때 |
+| docs/design/data-and-rules.md | 자료 모양, 사라짐·합치기·순서·알림 규칙 |
+| docs/design/screen.md, mockup.html | 화면 설계와 눌러 볼 견본 |
+| docs/design/global-settings.md, kickoff-skill.md | 전역 설정에 더할 것과 되돌리는 방법, 스킬 글 |
+| docs/design/traceability.md | 요구사항마다 설계한 곳과 시험 방법 |
+| docs/research/ask-window-test.md | 선택 질문 창으로 묻게 하는 규칙의 시험 결과 |
 | docs/research/connection-test.md | 연결 실험의 준비, 순서, 결과 |
 | docs/research/wait-pattern.md | 어떤 기다림이 얼마나 많은지, 다시 재는 법 |
 | docs/decision-log.md | 이미 정한 것. 작업 전에 확인한다 |
