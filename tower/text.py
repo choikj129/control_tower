@@ -4,7 +4,8 @@ import re
 from pathlib import PureWindowsPath
 
 HIDDEN = "(가림)"
-_VALUE = r"""(?:\\?"[^"\n]*"|\\?'[^'\n]*'|[^\s"',;&]+)"""
+# 따옴표가 닫히지 않았으면 끝까지 가린다. 덜 가리는 것보다 더 가리는 쪽이 낫다
+_VALUE = r"""(?:\\?"[^"]*(?:"|\Z)|\\?'[^']*(?:'|\Z)|[^\s"',;&]+)"""
 _SECRETS = [
     re.compile(r"-----BEGIN[^-]*-----.*?(?:-----END[^-]*-----|\Z)", re.S),
     re.compile(r"\b(?:sk-|[sr]k_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|AKIA|ASIA|AIza|eyJ)[A-Za-z0-9_\-.]{6,}"),
@@ -12,7 +13,7 @@ _SECRETS = [
     re.compile(r"(?i)(\bauthorization[\"'\\]*\s*[=:]\s*[\"'\\]*(?:basic|digest|token)\s+)[^\s\"',;]+"),
     re.compile(r"(://[^\s/:@\"']*:)[^\s/@\"']+(?=@)"),
     re.compile(r"(?i)((?:password|passwd|token|secret|(?:api|access|private|secret)[_-]?key)[\"'\\]*\s*[=:]\s*)" + _VALUE),
-    re.compile(r"(?i)(--?(?:password|passwd|token|secret|api-?key)\s+)" + _VALUE),
+    re.compile(r"(?i)(--?(?:password|passwd|token|secret|api-?key)\s+)(?=[!-~])" + _VALUE),
     re.compile(r"((?:비밀번호|암호|비밀값|토큰)\s*[=:]\s*)[!-~]+"),
 ]
 
@@ -98,7 +99,7 @@ def permission_title(tool, data):
             return "파일을 지워도 될까요?"
         if _TEST.search(cmd):
             return "테스트를 실행해도 될까요?"
-        said = first_line(data.get("description"), 60).rstrip(".")
+        said = first_line(mask(str(data.get("description") or "")), 60).rstrip(".")
         return f"{said}{_object_mark(said)} 실행해도 될까요?" if said else "명령을 실행해도 될까요?"
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         name = PureWindowsPath(str(data.get("file_path") or data.get("notebook_path") or "")).name
@@ -130,17 +131,23 @@ def split_recommended(label):
 
 # --- 앱에서만 승인할 일 (docs/design/web-answer.md 5절) -----------------------
 APP_ONLY = {
-    "원격에 올리는 일": ["push", "푸시", "푸쉬", "pull request", "merge", "머지", "병합", "원격 저장소", "원격에", "깃허브", "github"],
+    "원격에 올리는 일": ["push", "푸시", "푸쉬", "pull request", "merge", "머지", "병합", "원격 저장소", "원격에", "원격으로", "깃허브", "깃헙", "github"],
     "밖으로 내보내는 일": ["배포", "deploy", "release", "릴리스", "출시", "publish", "게시", "공개", "발송", "전송", "메일",
                      "메시지 보내", "업로드",
-                     "스토어", "서버에 올", "보낼까", "보내도", "보내 줘"],
-    "돈이 드는 일": ["결제", "구매", "구독", "과금", "유료", "요금", "송금", "주문", "payment", "billing", "살까", "사도 될", "사도 돼"],
+                     "스토어", "서버에 올"],
+    "돈이 드는 일": ["결제", "구매", "구독", "과금", "유료", "요금", "송금", "주문", "payment", "billing"],
     "계정이나 권한을 바꾸는 일": ["계정", "로그인", "권한", "비밀번호", "비밀값", "토큰", "api 키", "password", "secret", "token",
                        "credential"],
     "지우는 일": ["삭제", "지우", "지울", "제거", "초기화", "덮어쓰", "이력 재작성", "delete", "remove", "drop", "reset --hard",
-              "force", "비울까", "비워", "날릴까", "날려", "폐기", "없앨까", "없애", "truncate"],
+              "force", "날릴까", "날려", "폐기", "없앨까", "없애", "truncate"],
 }
-_PR = re.compile(r"(?<![A-Za-z])pr(?![A-Za-z])", re.I)
+# 다른 말의 일부로도 자주 나와서 앞뒤를 함께 보는 말
+_MORE = {
+    "원격에 올리는 일": re.compile(r"(?<![A-Za-z])pr(?![A-Za-z])", re.I),
+    "밖으로 내보내는 일": re.compile(r"(?<![가-힣])보(?:낼까|내기|내도|내\s*줘|낸다)"),
+    "돈이 드는 일": re.compile(r"(?<![가-힣\d])(?:살까|사도\s*[될돼되]|사기로)"),
+    "지우는 일": re.compile(r"(?<![가-힣])비(?:울까|우기|우고|워(?!\s*[둘두놓]))|" + _DELETE.pattern.removeprefix("(?i)"), re.I),
+}
 
 
 def app_only(*texts):
@@ -150,4 +157,4 @@ def app_only(*texts):
     for what, words in APP_ONLY.items():
         if any(w.replace(" ", "") in flat for w in words):
             return what
-    return "원격에 올리는 일" if _PR.search(whole) else "지우는 일" if _DELETE.search(whole) else ""
+    return next((what for what, r in _MORE.items() if r.search(whole)), "")

@@ -427,24 +427,33 @@ class Secrets(unittest.TestCase):
 
     def test_mask_more(self):
         for s in ('password="my zq9 pass"', "xoxb-1-zq9zq9zq9", "AIzazq9zq9zq9", "glpat-zq9zq9zq9", "sk_live_zq9zq9zq9", "Authorization: Basic zq9==",
-                  "https://me:zq9@host/x", "tool --password zq9", "비밀번호: zq9", "aws_secret_access_key = zq9", '{\\"token\\": \\"a zq9\\"}'):
+                  "https://me:zq9@host/x", "tool --password zq9", "비밀번호: zq9", 'x PASSWORD="zq9 잘린', 'x="1" PASSWORD="첫 줄\nzq9 줄"\n끝', "aws_secret_access_key = zq9", '{\\"token\\": \\"a zq9\\"}'):
             self.assertNotIn("zq9", text.mask(s), s)
-        for s in ("비밀번호: 어떻게 할까요?", "https://host:8780/a@b", "a@b.c", "토큰을 어디에 둘까요?"):
+        for s in ("비밀번호: 어떻게 할까요?", "https://host:8780/a@b", "a@b.c", "토큰을 어디에 둘까요?", "--token 옵션을 넣을까요?"):
             self.assertEqual(text.mask(s), s)
 
     def test_mask_before_cut(self):
-        """긴 글의 뒤만 남겨도 잘린 키가 남지 않는다"""
+        """긴 글을 잘라도 비밀값이 남지 않는다"""
+        self.assertNotIn("zq9", str(self._after(ev("UserPromptSubmit", prompt="가" * 60 + ' password="zq9' + "a" * 90 + '"'))))
         b = Board()
         b.handle(done("mcp__ccd_turn__wrap_up", {"recap": "r", "ask": "a?", "blocked": True}), T0)
         b.handle(ev("Stop", last_assistant_message="-----BEGIN PRIVATE KEY-----\n" + "zq9" * 2000 + "\n-----END PRIVATE KEY-----\n끝"), T0)
         self.assertEqual([i["kind"] for i in b.waiting()], ["closing"])
         self.assertNotIn("zq9", str(b.items))
 
+    @staticmethod
+    def _after(e):
+        b = Board()
+        b.handle(e, T0)
+        return b.sessions
+
     def test_app_only_words(self):
         for s in ("원격에 올릴까요?", "깃허브에 올릴까요?", "플레이 스토어에 올릴까요?", "메시지를 보낼까요?", "카드로 살까요?", "폴더를 비울까요?",
-                  "테이블을 날릴까요?", "rm -rf build 할까요?"):
+                  "테이블을 날릴까요?", "rm -rf build 할까요?", "깃헙에 올릴까요?",
+                  "원격으로 올릴까요?", "비우기", "초대장 보내기", "사도 될까요?"):
             self.assertTrue(text.app_only(s), s)
-        for s in ("어떤 순서로 보일까요?", "시작 요일은?", "내보낸 파일을 어디에 둘까요?", "버전을 올릴까요?"):
+        for s in ("어떤 순서로 보일까요?", "시작 요일은?", "내보낸 파일을 어디에 둘까요?", "버전을 올릴까요?", "복사도 될까요?", "검사도 돼요?",
+                  "7살까지", "화살까지", "CSV로 내보낼까요?", "비워 둘까요?", "비워두기", "준비우선"):
             self.assertEqual(text.app_only(s), "", s)
 
     def test_home_folder(self):

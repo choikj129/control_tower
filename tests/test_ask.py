@@ -268,7 +268,7 @@ class NotHeld(Waiting):
         self.assertNotIn("sent", [i["answer_state"] for i in self.app.board.items.values()])
 
     def test_risky_doc_of_others(self):
-        """다른 세션이 올린 위험한 결정은 번호나 제목을 말할 때만 막는다"""
+        """같은 프로젝트면 다른 세션이 올린 위험한 결정이 있어도 막는다. 다른 프로젝트는 막지 않는다"""
         f = self.root / "workout_coach" / "docs" / "decision.md"
         f.parent.mkdir(parents=True)
         self.app.look_docs()
@@ -276,9 +276,55 @@ class NotHeld(Waiting):
         f.write_text("## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n", encoding="utf-8")
         self.hook(done("Write", {"file_path": str(f)}, sid="s2"))
         self.until(lambda s: s["items"])
-        g = self.open(ask("요일은?"))
-        self.assertEqual(self.send(g["item"], {"picks": [0]})["state"], "sent")
-        self.empty(self.open(ask("Q1은 제안대로 할까요?"), web=False))
+        self.empty(self.open(ask("요일은?"), web=False))
+        self.entry["s3"] = {"entrypoint": "claude-desktop"}
+        self.rows.append(row("s3", status="waiting", cwd="C:\\project\\time_tracker"))
+        e = request("AskUserQuestion", ask("색은?"), sid="s3", cwd="C:\\project\\time_tracker")
+        self.app.look_agents()
+        self.hook(ev("UserPromptSubmit", sid="s3", prompt="해 줘", cwd=e["cwd"]))
+        t = threading.Thread(target=lambda: self.hook(e, "/hook/ask", timeout=20), daemon=True)
+        t.start()
+        i = next(i for i in self.until(lambda s: any(i["title"] == "색은?" and i["answer_in"] == "web" for i in s["items"]))["items"]
+                 if i["title"] == "색은?")
+        self.assertEqual(self.send(i, {"picks": [0]})["state"], "sent")
+        t.join(3)
+
+    def test_risky_doc_in_folder(self):
+        """W20: worktree의 문서, 여러 프로젝트를 다루는 세션, 창이 뜬 뒤에 쓴 문서, 읽지 못하는 문서"""
+        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n"
+        tree = self.root / "workout_coach" / ".claude" / "worktrees" / "x"
+        (tree / "docs").mkdir(parents=True)
+        doc_ = tree / "docs" / "decision.md"
+
+        def asked(title, cwd, before=None, after=None):
+            sid = "t" + str(len(self.entry))
+            self.entry[sid] = {"entrypoint": "claude-desktop"}
+            self.rows.append(row(sid, status="waiting", cwd=str(cwd)))
+            e, got = request("AskUserQuestion", ask(title), sid=sid, cwd=str(cwd)), []
+            if before:
+                before(sid)
+            self.hook(ev("UserPromptSubmit", sid=sid, prompt="해 줘", cwd=str(cwd)))
+            t = threading.Thread(target=lambda: got.append(self.hook(e, "/hook/ask", timeout=20)[1]), daemon=True)
+            t.start()
+            i = next(i for i in self.until(lambda s: any(i["title"] == title for i in s["items"]))["items"] if i["title"] == title)
+            if after:
+                i = next(i for i in self.until(lambda s: any(i["title"] == title and i["answer_in"] == "web" for i in s["items"]))["items"] if i["title"] == title)
+                after()
+            self.assertEqual(self.send(i, {"picks": [0]})["state"], "app", title)
+            t.join(3)
+            self.assertEqual(got, [b""], title)
+        asked("나중에 씀?", tree, after=lambda: doc_.write_text(risky, encoding="utf-8"))
+        asked("작업 폴더?", tree)
+        doc_.write_text("양식이 다른 글", encoding="utf-8")
+        asked("못 읽음?", tree)
+        doc_.unlink()
+        main = self.root / "workout_coach" / "docs" / "decision.md"
+        main.parent.mkdir()
+        main.write_text(risky, encoding="utf-8")
+        self.app.look_docs()
+        asked("위 폴더에서?", self.root)
+        asked("다른 폴더에서 고침?", self.root / "time_tracker",
+              before=lambda sid: self.hook(done("Edit", {"file_path": str(main)}, sid=sid, cwd=str(self.root / "time_tracker"))))
 
     def test_half_letter(self):
         """되돌려 줄 수 없는 반쪽 글자가 있으면 붙잡지 않는다"""

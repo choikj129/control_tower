@@ -40,7 +40,7 @@ class Store:
         self.logos = self.folder / "logos"
         self.logos.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
-        self.db = sqlite3.connect(self.folder / "tower.db", check_same_thread=False)
+        self.db = sqlite3.connect(self.folder / "tower.db", check_same_thread=False, timeout=0.2)   # 잠겨 있으면 기다리지 않고 다음에 다시 적는다
         self.db.row_factory = sqlite3.Row
         self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;" + SCHEMA)
 
@@ -92,7 +92,10 @@ class Store:
             if r is None:
                 used = [tuple(x) for x in self.db.execute("SELECT symbol, color FROM logo")]
                 s, c = pick(used)
-                self.db.execute("INSERT INTO logo VALUES (?,?,?,?,?,'')", (project, s, c, s, c))
+                try:
+                    self.db.execute("INSERT INTO logo VALUES (?,?,?,?,?,'')", (project, s, c, s, c))
+                except sqlite3.OperationalError:
+                    pass                         # 지금은 못 적어도 화면은 보여 준다
                 return {"s": s, "c": c, "img": ""}
             image = r["image"] if r["image"] and (self.logos / r["image"]).is_file() else ""
             return {"s": r["symbol"], "c": r["color"], "img": image}

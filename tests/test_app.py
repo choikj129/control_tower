@@ -212,14 +212,41 @@ class Signals(Running):
         self.rows = [row(status="waiting", startedAt="글자", name="\ud83d")]
         self.app.look_agents()
         self.hook(ev("UserPromptSubmit", sid="s9", prompt="반쪽 \ud83d 글자"))
-        with mock.patch.object(self.app.board, "agents", side_effect=KeyError("x")):
-            for _ in range(3):
-                self.app.look_agents()
-            self.assertTrue(self.state()["unsure"])
+        good, self.rows = self.rows, [{"sessionId": ["목록"], "status": "idle"}]
+        for _ in range(3):
+            self.app.look_agents()
+        self.assertTrue(self.state()["unsure"])
+        self.rows = good
         self.app.look_agents()
         self.assertFalse(self.state()["unsure"])
         self.assertTrue(all(t.is_alive() for t in self.app.threads))
         self.assertTrue(self.app.board.sessions["s9"]["last_prompt"].startswith("반쪽"))
+
+    def test_locked(self):
+        """다른 프로그램이 DB를 잠가도 화면은 바로 나오고, 풀리면 적는다"""
+        other = sqlite3.connect(self.app.data / "tower.db", isolation_level=None)
+        other.execute("BEGIN IMMEDIATE")
+        self.hook(request("AskUserQuestion", ask("a?")))
+        self.until(lambda s: s["items"] and s["alerts"])
+        t = time.time()
+        self.state()
+        self.assertLess(time.time() - t, 1.5)
+        other.execute("ROLLBACK")
+        other.close()
+        self.app.look_agents()
+        s = self.state()
+        self.assertTrue(s["sure"] and s["items"])
+        self.assertEqual(self.app.store.db.execute("SELECT count(*) FROM item").fetchone()[0], 1)
+
+    def test_read_again(self):
+        """쓰는 중이라 못 읽은 결정 문서는 바뀌지 않아도 다시 읽는다"""
+        f = self.root / "workout_coach" / "docs" / "decision.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("## 질문\n### Q1. 정할 것\n- 상태: 대기\n\n※ 답변:\n", encoding="utf-8")
+        with mock.patch.object(type(f), "read_bytes", side_effect=PermissionError):
+            self.app.look_docs()
+        self.app.look_docs()
+        self.assertEqual(self.state()["items"][0]["title"], "정할 것")
 
     def test_sure(self):
         """W13: 모르는 것이 있으면 기다리는 일이 없다고 하지 않게 알린다"""

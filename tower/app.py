@@ -3,12 +3,13 @@ import json
 import logging
 import queue
 import secrets
+import sqlite3
 import threading
 import time
 from pathlib import Path
 
 from . import answer, notify, watch
-from .rules import DAY, KIND_NAME, WHY_KIND, WHY_LONG, WHY_RESTART, Board, digest
+from .rules import DAY, KIND_NAME, WHY_DOC, WHY_KIND, WHY_LONG, WHY_RESTART, WHY_UNREAD, Board, digest, why_only
 from .store import Store
 from .text import clean
 
@@ -112,7 +113,10 @@ class App:
                 self._settle()
                 self._save()
             if not hold:                         # 같은 질문이 `/hook`으로도 와서 두 번 세지 않는다
-                self.store.event(at, str(ev.get("session_id")), str(ev.get("hook_event_name")), str(ev.get("tool_name") or ""))
+                try:
+                    self.store.event(at, str(ev.get("session_id")), str(ev.get("hook_event_name")), str(ev.get("tool_name") or ""))
+                except sqlite3.Error as e:       # 신호는 처리했다. 센 기록만 하나 빠진다
+                    log.warning("기록하지 못한 사건: %s", type(e).__name__)
         except Exception as e:                   # 신호 하나가 잘못돼도 나머지는 이어 간다. 내용은 남기지 않는다
             if hold:
                 with self.lock:
@@ -321,6 +325,10 @@ class App:
             if i["kind"] == "decision":
                 return self._save_doc(i, given[0])
             hold = self.held.get(i["key"])
+            if hold and (why := self._risk(i)):
+                self._let_go(i["key"], why)
+                self._save()
+                return {"state": "app", "why": why}
             return self._send(i, hold, given) if hold else {"state": "app", "why": "앱에서 답해 주세요"}
 
     def _attach(self, hold, now):
@@ -328,9 +336,32 @@ class App:
         i = self.board.ask_item(self.board.sessions[hold.sid], hold.ev["tool_input"], now)
         for key in [k for k, w in self.held.items() if w.sid == hold.sid]:
             self._let_go(key, WHY_KIND)
+        if why := self._risk(i):
+            self.board._set(i, answer_in="app", answer_why=why)
+            return hold.free()
         hold.key = i["key"]
         self.held[hold.key] = hold
         self.board._set(i, answer_in="web", answer_why="", answer_state="")
+
+    def _risk(self, item):
+        """결정 문서에만 적힌 위험한 일을 묻는 것일 수 있나. 세션 폴더와 그 위 폴더, 세션이 고친 문서를 지금 읽어 본다.
+        worktree의 문서도 여기서 본다. 확실하지 않으면 막는다."""
+        if why := self.board.risky_doc(item):
+            return why
+        s = self.board.sessions.get(item["session_id"]) or {}
+        folders = [Path(c) for c in {s.get("cwd"), s.get("now_cwd")} if c]
+        if not folders:
+            return WHY_KIND
+        paths = {p / "docs" / "decision.md" for f in folders for p in (f, *f.parents)} | {Path(p) for p in s.get("edited", {})}
+        for path in paths:
+            if not path.is_file():
+                continue
+            parsed, error = watch.Docs.read(path)
+            if error:
+                return WHY_UNREAD
+            if any(why_only(q["title"], q["raw"]) for q in parsed["questions"]):
+                return WHY_DOC
+        return ""
 
     def _let_go(self, key, why=""):
         """빈 응답으로 연결을 끝낸다. 질문이 아직 남아 있으면 앱에서만 답하게 한다."""

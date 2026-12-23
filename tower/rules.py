@@ -15,6 +15,7 @@ NOTIFY_AFTER = 120
 WHY_RESTART = "관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요"
 WHY_LONG = "오래 기다려서 이제 앱에서만 답할 수 있어요"
 WHY_KIND = "답은 앱에서 해요"
+WHY_UNREAD = "결정 문서를 읽지 못해서 앱에서 답해요"
 WHY_DOC = "결정 문서에 앱에서만 승인할 일이 있어 앱에서 답해요"
 
 
@@ -133,11 +134,13 @@ class Board:
         s = self.session(sid, ev.get("cwd"), now)
         s["moved_at"] = s["heard_at"] = now
         s["missing"] = 0
+        if ev.get("cwd"):
+            s["now_cwd"] = str(ev["cwd"])
         self.silent.discard(sid)
         if ev.get("transcript_path"):
             s["transcript_path"] = str(ev["transcript_path"])
         if ev.get("session_title"):
-            s["name"] = T.mask(T.first_line(ev["session_title"], 80))
+            s["name"] = T.first_line(T.mask(str(ev["session_title"])), 80)
         self._touch(s)
         data = ev.get("tool_input") if isinstance(ev.get("tool_input"), dict) else {}
         tool = str(ev.get("tool_name") or "")
@@ -168,7 +171,7 @@ class Board:
         if not said:
             return
         s["turn_started_at"] = now
-        s["last_prompt"] = T.mask(T.first_line(said, 80))
+        s["last_prompt"] = T.first_line(T.mask(said), 80)
         s["step"], s["plan"] = "", None
         for i in list(self.items.values()):
             if i["session_id"] == s["id"] and i["state"] != "gone" and i["kind"] != "decision":
@@ -280,7 +283,7 @@ class Board:
         n = data.get("start")
         if isinstance(n, int) and 0 < n <= len(plan):
             plan[n - 1][1] = "in_progress"
-        s["step"] = T.mask(T.first_line(next((x[0] for x in plan if x[1] == "in_progress"), ""), 80))
+        s["step"] = T.first_line(T.mask(next((x[0] for x in plan if x[1] == "in_progress"), "")), 80)
 
     def _stop(self, s, ev, now):
         busy = bool(ev.get("background_tasks"))
@@ -292,11 +295,11 @@ class Board:
             self.no_summary = 0 if wrap else self.no_summary + 1
         last = str(ev.get("last_assistant_message") or "")
         if wrap and (wrap["blocked"] or wrap["ask"]):
-            kind, title = "closing" if wrap["blocked"] else "proposal", wrap["ask"] or T.first_line(wrap["recap"], 200)
+            kind, title = "closing" if wrap["blocked"] else "proposal", wrap["ask"] or T.first_line(T.mask(wrap["recap"]), 200)
         elif busy:
             return
         else:
-            kind, title = "done", T.first_line(wrap["recap"] if wrap else last, 200) or "차례를 마쳤어요"
+            kind, title = "done", T.first_line(T.mask(wrap["recap"] if wrap else last), 200) or "차례를 마쳤어요"
         old = self._of(s["id"], "closing", "proposal", "done")
         content = [kind, title]
         if any(i["content"] == digest(content) for i in old):
@@ -336,7 +339,6 @@ class Board:
     # --- 상태 읽기 --------------------------------------------------------------
     def agents(self, rows, asked_at, now, entries=None):
         """`claude agents --json`의 결과를 견준다. asked_at은 읽기 시작한 시각이다."""
-        self.source_ok("agents", now)
         entries = entries or {}
         seen = set()
         for r in rows:
@@ -363,6 +365,7 @@ class Board:
             if s["missing"] >= 2 and (s.get("listed") or self._restored(s) or now - (s["moved_at"] or 0) > 600):
                 self.close(sid, now)
         self.merge()
+        self.source_ok("agents", now)            # 끝까지 처리했을 때만 읽은 것으로 친다
 
     def _restored(self, s):
         return self.started_at is not None and (s["moved_at"] or 0) < self.started_at
@@ -497,15 +500,19 @@ class Board:
         return sorted(now_items, key=lambda i: (not i["urgent"], NOW_KINDS[i["kind"]], i["since"], i["key"]))
 
     def risky_doc(self, item):
-        """이 질문이 결정 문서의 앱에서만 승인할 일을 묻는 것일 수 있으면 그 이유.
-        다른 세션이 올린 것이 확실하고 창에 번호나 제목도 없을 때만 상관없는 것으로 본다."""
-        for d in self.items.values():
-            if d["kind"] != "decision" or d["state"] != "waiting" or not d["detail"].get("app_only") \
-                    or d["project"].lower() != item["project"].lower():
-                continue
+        """이 질문이 결정 문서의 앱에서만 승인할 일을 묻는 것일 수 있으면 그 이유. 누가 올렸는지 확실하지 않으면 막는다.
+        세션 폴더의 문서는 app.py가 답하기 직전에 직접 읽어 따로 본다."""
+        s = self.sessions.get(item["session_id"]) or {}
+        risky = [d for d in self.items.values() if d["kind"] == "decision" and d["state"] == "waiting" and d["detail"].get("app_only")]
+        for d in risky:
             if d["merged_into"] == item["key"]:
                 return d["detail"]["app_only"]
-            if d.get("by") in (None, "", item["session_id"]) or self._names(item, d):
+        root, cwd = PureWindowsPath(self.root), PureWindowsPath(s.get("cwd") or self.root)
+        everywhere = cwd == root or cwd in root.parents       # 여러 프로젝트를 함께 다루는 세션
+        for d in risky:
+            fresh = not d.get("by") and d.get("found_at", 0) >= (s.get("turn_started_at") or 0)
+            if everywhere or fresh or d.get("by") == item["session_id"] or d["project"].lower() == item["project"].lower() \
+                    or self._names(item, d):
                 return WHY_DOC
         return ""
 

@@ -12,6 +12,8 @@ SESSIONS = Path.home() / ".claude" / "sessions"
 # 위치나 양식이 달라 읽지 않는 결정 문서. 있으면 "읽지 못한 결정 문서"로 보인다
 OTHER_DOCS = {"career_flow": "docs/decisions.md", "axwar": "docs/확인_필요.md"}
 
+UNREAD = "파일을 읽지 못했어요"
+
 
 class ReadFailed(Exception):
     pass
@@ -103,8 +105,10 @@ class Docs:
             mark = (st.st_mtime_ns, st.st_size)
             if self.seen.get(path) == mark:
                 continue
-            self.seen[path] = mark
-            yield path, project, *self.read(path, known)
+            parsed, error = self.read(path, known)
+            if error != UNREAD:                  # 쓰는 중이라 못 읽었을 수 있다. 다음에 다시 읽는다
+                self.seen[path] = mark
+            yield path, project, parsed, error
 
     def forget(self, path):
         for p in list(self.seen):
@@ -120,4 +124,4 @@ class Docs:
         except docs.Unreadable as e:
             return None, str(e)
         except (OSError, UnicodeDecodeError):
-            return None, "파일을 읽지 못했어요"
+            return None, UNREAD
