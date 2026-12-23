@@ -91,6 +91,6 @@ def parse(text):
             o["recommended"] = bool(m and o["mark"] == m.group(1))
         questions.append({
             "no": no, "title": title, "background": fields.get("배경", ""), "proposal": proposal, "options": options,
-            "more": [f"{k}: {fields[k]}" for k in extra], "made": _made("\n".join(body)),
+            "more": [f"{k}: {fields[k]}" for k in extra], "made": _made("\n".join(body)), "day_only": bool((m := _MADE.search("\n".join(body))) and not m.group(2)),
             "answerable": answer is not None, "raw": "\n".join(body)})
     return {"questions": questions, "assumptions": assumptions}

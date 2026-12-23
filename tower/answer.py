@@ -1,4 +1,5 @@
 """웹에서 받은 답을 확인하고 전한다(docs/design/web-answer.md). 답의 글은 저장하지 않는다."""
+import codecs
 import json
 import os
 import secrets
@@ -78,7 +79,7 @@ def save_to_doc(path, no, content, answer):
     for _ in range(2):                           # 쓰는 사이 문서가 바뀌면 처음부터 한 번만 다시 한다
         try:
             old = path.read_bytes()
-            text = old.decode("utf-8")
+            bom, text = (codecs.BOM_UTF8, old[3:].decode("utf-8")) if old.startswith(codecs.BOM_UTF8) else (b"", old.decode("utf-8"))
             found = [q for q in docs.parse(text)["questions"] if q["no"] == no]
         except (OSError, UnicodeDecodeError, docs.Unreadable):
             raise NotSaved("문서를 읽지 못했어요") from None
@@ -89,7 +90,10 @@ def save_to_doc(path, no, content, answer):
         else:
             o = found[0]["options"][answer[0]]
             said = f"{o['mark']}. {o['label']}" if o["mark"] else o["label"]
-        new = _fill(text, no, said).encode("utf-8")
+        new = _fill(text, no, said)
+        if any(q["no"] == no for q in docs.parse(new)["questions"]):
+            raise NotSaved("이 글은 답으로 읽히지 않아요. 다르게 써 주세요")
+        new = bom + new.encode("utf-8")
         if not os.access(path, os.W_OK):
             raise NotSaved("파일이 읽기 전용이에요")
         temp = path.with_name(f".decision-{secrets.token_hex(6)}.tmp")

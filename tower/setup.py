@@ -51,6 +51,12 @@ def without(settings):
     return out
 
 
+def tidy(settings):
+    """빈 이벤트와 빈 hooks를 뺀 모습. 견줄 때만 쓴다"""
+    hooks_ = {k: v for k, v in settings.get("hooks", {}).items() if v}
+    return {**{k: v for k, v in settings.items() if k != "hooks"}, **({"hooks": hooks_} if hooks_ else {})}
+
+
 def added(settings, token):
     out = without(settings)
     for event, entries in hooks(token).items():
@@ -130,19 +136,24 @@ def run(what, token, home=None, ask=input, say=print):
     for p in (settings_path, claude_path):
         if p.exists():
             shutil.copy2(p, backup / p.name)
-    if new != old:
-        write(settings_path, json.dumps(new, ensure_ascii=False, indent=2) + "\n", nl)
-    if new_rule != old_rule:
-        write(claude_path, new_rule, rule_nl)
-    if skill_mine and install:
-        write(skill_path, skill + "\n", "\n")
-    elif skill_mine and old_skill:
-        skill_path.unlink()
-        if not any(skill_path.parent.iterdir()):
-            skill_path.parent.rmdir()
+    try:
+        if new_rule != old_rule:
+            write(claude_path, new_rule, rule_nl)
+        if skill_mine and install:
+            write(skill_path, skill + "\n", "\n")
+        elif skill_mine and old_skill:
+            skill_path.unlink()
+            if not any(skill_path.parent.iterdir()):
+                skill_path.parent.rmdir()
+        if new != old:                           # 훅은 나머지가 모두 된 다음에 바꾼다
+            write(settings_path, json.dumps(new, ensure_ascii=False, indent=2) + "\n", nl)
+    except OSError as e:
+        say(f"파일을 바꾸지 못해 그만뒀어요({type(e).__name__}). 훅은 바꾸지 않았어요. 규칙이나 스킬은 바뀌었을 수 있어요. "
+            f"읽기 전용인지 본 뒤 다시 해 주세요. 백업: {backup}")
+        return 1
     after = json.loads(read(settings_path)[0] or "{}")
     count = sum(len(v) for v in without(old).get("hooks", {}).values())
-    if without(after) != without(old):
+    if tidy(without(after)) != tidy(without(old)):
         say(f"원래 설정이 달라졌어요. 백업에서 되돌려 주세요: {backup}")
         return 1
     say(f"다시 읽어 견줬어요. 원래 있던 훅 {count}칸과 다른 설정은 그대로예요. 백업: {backup}")

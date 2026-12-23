@@ -1,8 +1,9 @@
 """자료 규칙의 자동 시험. 시각과 입력을 정해 넣고 결과만 본다. 실행: python -X utf8 -m unittest"""
 import unittest
+from datetime import datetime
 
 from tower import docs, notify, text
-from tower.rules import DAY, Board
+from tower.rules import DAY, Board, project_of
 
 T0 = 1_800_000_000.0
 WT = "C:\\project\\workout_coach"
@@ -423,6 +424,43 @@ class Secrets(unittest.TestCase):
                 self.assertNotIn(part, out, s)
         self.assertNotIn("abc", text.mask("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"))
         self.assertEqual(text.mask("보통 글"), "보통 글")
+
+    def test_mask_more(self):
+        for s in ('password="my zq9 pass"', "xoxb-1-zq9zq9zq9", "AIzazq9zq9zq9", "glpat-zq9zq9zq9", "sk_live_zq9zq9zq9", "Authorization: Basic zq9==",
+                  "https://me:zq9@host/x", "tool --password zq9", "비밀번호: zq9", "aws_secret_access_key = zq9", '{\\"token\\": \\"a zq9\\"}'):
+            self.assertNotIn("zq9", text.mask(s), s)
+        for s in ("비밀번호: 어떻게 할까요?", "https://host:8780/a@b", "a@b.c", "토큰을 어디에 둘까요?"):
+            self.assertEqual(text.mask(s), s)
+
+    def test_mask_before_cut(self):
+        """긴 글의 뒤만 남겨도 잘린 키가 남지 않는다"""
+        b = Board()
+        b.handle(done("mcp__ccd_turn__wrap_up", {"recap": "r", "ask": "a?", "blocked": True}), T0)
+        b.handle(ev("Stop", last_assistant_message="-----BEGIN PRIVATE KEY-----\n" + "zq9" * 2000 + "\n-----END PRIVATE KEY-----\n끝"), T0)
+        self.assertEqual([i["kind"] for i in b.waiting()], ["closing"])
+        self.assertNotIn("zq9", str(b.items))
+
+    def test_app_only_words(self):
+        for s in ("원격에 올릴까요?", "깃허브에 올릴까요?", "플레이 스토어에 올릴까요?", "메시지를 보낼까요?", "카드로 살까요?", "폴더를 비울까요?",
+                  "테이블을 날릴까요?", "rm -rf build 할까요?"):
+            self.assertTrue(text.app_only(s), s)
+        for s in ("어떤 순서로 보일까요?", "시작 요일은?", "내보낸 파일을 어디에 둘까요?", "버전을 올릴까요?"):
+            self.assertEqual(text.app_only(s), "", s)
+
+    def test_home_folder(self):
+        """WN4: 홈 폴더에서 연 세션의 이름으로 계정 이름이 나가지 않는다"""
+        self.assertEqual(project_of("C:\\Users\\Someone"), "홈 폴더")
+        self.assertEqual(project_of("D:\\work\\app"), "app")
+
+    def test_day_only(self):
+        """W10: 날짜만 적힌 새 결정도 2분을 기다린다"""
+        self.b = Board(other_notifier=False)
+        now = datetime(2027, 1, 15, 15, 0).timestamp()
+        for day in ("2027-01-15", "2027-01-10"):
+            parsed = docs.parse(f"## 질문\n### Q{day[-2:]}. 정할 것\n- 상태: 대기 | 생성: {day}\n\n※ 답변:\n")
+            self.b.doc(f"{WT}\\{day}\\decision.md", "workout_coach", parsed, now)
+        self.assertEqual(self.b.due(now + 100), [])
+        self.assertEqual(len(self.b.due(now + 121)), 2)
 
     def test_items_are_masked(self):
         b = Board()

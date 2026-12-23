@@ -74,7 +74,7 @@
 | 다른 웹 페이지 막기(WN3) | 바꾸는 요청은 `Origin`이 이 서버일 때만 받는다. 훅 요청에 `Origin`이 있으면 막는다 |
 | 세션의 글이 코드로 돌지 않게(WN3) | 화면은 `textContent`로만 넣는다. `Content-Security-Policy: default-src 'self'` |
 | 밖으로 보내지 않기(WN4) | 밖으로 나가는 요청은 `tower/notify.py` 한 곳뿐이고 프로젝트 이름과 종류, 건수만 받는 함수로 둔다 |
-| 비밀값(WN5) | 저장하기 전에 가린다: `sk-`, `ghp_`, `github_pat_`, `AKIA`, `eyJ`(JWT), `-----BEGIN`, `Bearer `, `password=`·`token=`·`secret=`·`api_key=` 뒤의 값 |
+| 비밀값(WN5) | 저장하기 전에, 글을 자르기 전에 가린다: `sk-`, `sk_live_`, `ghp_`, `github_pat_`, `glpat-`, `xoxb-`, `AKIA`, `AIza`, `eyJ`(JWT), `-----BEGIN`, `Bearer `, `Authorization: Basic`, 주소 안의 비밀번호, `password`·`token`·`secret`·`api_key`·`비밀번호` 뒤의 값(따옴표 안은 통째로) |
 | 로고 이미지(WN3, WN4) | 이 PC의 `data/logos/`에만 둔다. 받는 형식, 크기, 이름은 [자료와 규칙](data-and-rules.md) 10절을 따른다 |
 | 기록(WN5) | 30일 지난 항목과 사건을 하루 한 번 지운다. 훅 원문은 저장하지 않고 쓰는 칸만 남긴다 |
 

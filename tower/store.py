@@ -56,8 +56,7 @@ class Store:
 
     def save(self, board):
         """규칙이 바꾼 것만 적는다."""
-        sessions, items = board.dirty_sessions, board.dirty_items
-        board.dirty_sessions, board.dirty_items = set(), set()
+        sessions, items = set(board.dirty_sessions), set(board.dirty_items)
         with self.lock, self.db:
             self.db.executemany(f"REPLACE INTO session VALUES ({','.join('?' * (len(SESSION) + 1))})",
                                 [self._row(board.sessions[k], SESSION, SESSION_MORE) for k in sessions if k in board.sessions])
@@ -65,6 +64,8 @@ class Store:
                                 [self._row(board.items[k], ITEM, ITEM_MORE) for k in items if k in board.items])
             self.db.executemany("REPLACE INTO source VALUES (?,?,?,?)",
                                 [(n, s["ok_at"], s["fail_at"], s["why"]) for n, s in board.source.items()])
+        board.dirty_sessions -= sessions         # 저장이 끝난 것만 지운다
+        board.dirty_items -= items
 
     def load(self):
         def rows(sql, columns):

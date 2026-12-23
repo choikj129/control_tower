@@ -245,6 +245,53 @@ class NotHeld(Waiting):
         i = next(i for i in self.state()["items"] if i["kind"] == "question")
         self.assertEqual((i["answer_in"], i["why"]), ("app", "원격에 올리는 일은 앱에서만 답할 수 있어요"))
 
+    def test_risky_doc_other_ways(self):
+        """W20: 합쳐지지 않아도 문서의 위험한 결정을 묻는 것일 수 있으면 웹에서 답하지 못한다"""
+        f = self.root / "workout_coach" / "docs" / "decision.md"
+        f.parent.mkdir(parents=True)
+        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n"
+        two = risky + "### Q2. 다른 것\n- 상태: 대기\n\n※ 답변:\n"
+        write, talk = done("Write", {"file_path": str(f)}), ev("UserPromptSubmit", prompt="해 줘")
+        auto = ev("UserPromptSubmit", prompt="<task-notification>x</task-notification>")
+        for name, text, events in (("앞 차례에 올림", risky, (talk, write, ev("Stop"), talk)), ("자동 글이 끼어듦", risky, (talk, write, auto)),
+                                   ("질문 수가 다름", two, (talk, write)), ("명령으로 문서를 씀", risky, (talk,))):
+            f.unlink(missing_ok=True)
+            self.app.look_docs()
+            f.write_text(text, encoding="utf-8")
+            for e in events:
+                self.hook(e)
+            g = self.open(ask(f"{name}, 제안대로 할까요?"), web=False)
+            i = self.until(lambda s: [i for i in s["items"] if i["title"].startswith(name)])["items"]
+            i = next(x for x in i if x["title"].startswith(name))
+            self.assertEqual(self.send(i, {"picks": [0]})["state"], "app", name)
+            self.empty(g)
+        self.assertNotIn("sent", [i["answer_state"] for i in self.app.board.items.values()])
+
+    def test_risky_doc_of_others(self):
+        """다른 세션이 올린 위험한 결정은 번호나 제목을 말할 때만 막는다"""
+        f = self.root / "workout_coach" / "docs" / "decision.md"
+        f.parent.mkdir(parents=True)
+        self.app.look_docs()
+        self.hook(ev("UserPromptSubmit", sid="s2", prompt="해 줘"))
+        f.write_text("## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n", encoding="utf-8")
+        self.hook(done("Write", {"file_path": str(f)}, sid="s2"))
+        self.until(lambda s: s["items"])
+        g = self.open(ask("요일은?"))
+        self.assertEqual(self.send(g["item"], {"picks": [0]})["state"], "sent")
+        self.empty(self.open(ask("Q1은 제안대로 할까요?"), web=False))
+
+    def test_half_letter(self):
+        """되돌려 줄 수 없는 반쪽 글자가 있으면 붙잡지 않는다"""
+        self.now(ask("\ud83d?"))
+
+    def test_alive(self):
+        """연결이 살아 있으면 상태 목록이 비어도 닫힌 것으로 보지 않는다"""
+        g = self.open()
+        self.rows.clear()
+        for _ in range(3):
+            self.app.look_agents()
+        self.assertEqual(self.send(g["item"], {"picks": [0]})["state"], "sent")
+
     def test_access(self):
         e = request("AskUserQuestion", ask("a?"))
         self.assertEqual(self.call("POST", "/hook/ask", e)[0], 403)

@@ -2,6 +2,7 @@
 import base64
 import http.client
 import json
+import sqlite3
 import struct
 import tempfile
 import threading
@@ -10,6 +11,7 @@ import unittest
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest import mock
 
 from tests.test_rules import ask, doc, ev, request, row
 from tower import notify, watch
@@ -189,6 +191,42 @@ class Signals(Running):
         s = self.state()
         self.assertTrue(s["unsure"] and s["items"])
         self.assertIn("세션 상태를 확인하지 못하고 있어요.", [a[0] for a in s["alerts"]])
+
+    def test_keep_going(self):
+        """저장이나 읽기 오류 한 번에 멈추지 않고, 못 적은 것은 다음에 적는다"""
+        real, fails = self.app.store.save, [3]
+
+        def save(board):
+            if fails[0]:
+                fails[0] -= 1
+                raise sqlite3.OperationalError("database is locked")
+            real(board)
+        self.app.store.save = save
+        self.app.look_agents()
+        self.assertTrue(self.app.save_failed)
+        self.assertIn("기록을 저장하지 못하고 있어요.", [a[0] for a in self.state()["alerts"]])
+        self.hook(ev("PostToolUse", tool_name="Write", tool_input={"file_path": "C:\\a\\docs\\decision.md"}))
+        self.hook(request("AskUserQuestion", ask("a?")))
+        self.until(lambda s: s["items"])
+        self.until(lambda s: not s["alerts"])
+        self.rows = [row(status="waiting", startedAt="글자", name="\ud83d")]
+        self.app.look_agents()
+        self.hook(ev("UserPromptSubmit", sid="s9", prompt="반쪽 \ud83d 글자"))
+        with mock.patch.object(self.app.board, "agents", side_effect=KeyError("x")):
+            for _ in range(3):
+                self.app.look_agents()
+            self.assertTrue(self.state()["unsure"])
+        self.app.look_agents()
+        self.assertFalse(self.state()["unsure"])
+        self.assertTrue(all(t.is_alive() for t in self.app.threads))
+        self.assertTrue(self.app.board.sessions["s9"]["last_prompt"].startswith("반쪽"))
+
+    def test_sure(self):
+        """W13: 모르는 것이 있으면 기다리는 일이 없다고 하지 않게 알린다"""
+        self.app.look_agents()
+        self.assertTrue(self.state()["sure"])
+        self.app.board.silent.add("s1")
+        self.assertFalse(self.state()["sure"])
 
     def test_secret_not_on_disk(self):
         """WN5: DB 파일에 비밀값이 남지 않는다"""

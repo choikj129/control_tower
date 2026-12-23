@@ -1,5 +1,7 @@
 """전역 설정 넣기와 되돌리기의 자동 시험. 임시 폴더만 쓴다."""
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -73,6 +75,18 @@ class Setup(unittest.TestCase):
         self.settings.write_text("{깨짐", encoding="utf-8")
         self.assertEqual(self.run_("install"), 1)
         self.assertEqual(self.settings.read_text(encoding="utf-8"), "{깨짐")
+
+    def test_read_only_and_empty(self):
+        """도중에 못 쓰면 훅은 바꾸지 않고 알린다. 빈 hooks가 있어도 달라졌다고 하지 않는다"""
+        self.settings.write_text('{"hooks": {"Stop": []}}', encoding="utf-8")
+        os.chmod(self.rules, stat.S_IREAD)
+        try:
+            self.assertEqual(self.run_("install"), 1)
+        finally:
+            os.chmod(self.rules, stat.S_IWRITE)
+        self.assertEqual(self.settings.read_text(encoding="utf-8"), '{"hooks": {"Stop": []}}')
+        self.assertIn("훅은 바꾸지 않았어요", self.said[-1])
+        self.assertEqual((self.run_("install"), self.run_("uninstall")), (0, 0))
 
 
 if __name__ == "__main__":

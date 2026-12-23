@@ -1,14 +1,29 @@
 """글을 다루는 규칙: 비밀값 가리기, 쉬운 제목, 자동 글 가려내기, 앱에서만 승인할 일. AI를 부르지 않는다."""
+import json
 import re
 from pathlib import PureWindowsPath
 
 HIDDEN = "(가림)"
+_VALUE = r"""(?:\\?"[^"\n]*"|\\?'[^'\n]*'|[^\s"',;&]+)"""
 _SECRETS = [
     re.compile(r"-----BEGIN[^-]*-----.*?(?:-----END[^-]*-----|\Z)", re.S),
-    re.compile(r"\b(?:sk-|ghp_|github_pat_|AKIA|eyJ)[A-Za-z0-9_\-.]{6,}"),
+    re.compile(r"\b(?:sk-|[sr]k_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|AKIA|ASIA|AIza|eyJ)[A-Za-z0-9_\-.]{6,}"),
     re.compile(r"(?i)(\bbearer\s+)[^\s\"',;]+"),
-    re.compile(r"(?i)((?:password|passwd|token|secret|api[_-]?key)[\"']?\s*[=:]\s*[\"']?)[^\s\"',;&]+"),
+    re.compile(r"(?i)(\bauthorization[\"'\\]*\s*[=:]\s*[\"'\\]*(?:basic|digest|token)\s+)[^\s\"',;]+"),
+    re.compile(r"(://[^\s/:@\"']*:)[^\s/@\"']+(?=@)"),
+    re.compile(r"(?i)((?:password|passwd|token|secret|(?:api|access|private|secret)[_-]?key)[\"'\\]*\s*[=:]\s*)" + _VALUE),
+    re.compile(r"(?i)(--?(?:password|passwd|token|secret|api-?key)\s+)" + _VALUE),
+    re.compile(r"((?:비밀번호|암호|비밀값|토큰)\s*[=:]\s*)[!-~]+"),
 ]
+
+
+def clean(value):
+    """짝이 없는 반쪽 글자는 저장하거나 보낼 수 없어 물음표로 바꾼다."""
+    try:
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+        return value
+    except UnicodeEncodeError:
+        return json.loads(json.dumps(value, ensure_ascii=False).encode("utf-8", "replace"))
 
 
 def mask(value):
@@ -49,7 +64,7 @@ def human_prompt(text):
 # --- 쉬운 제목 -------------------------------------------------------------
 _TEST = re.compile(r"(?i)\b(?:pytest|unittest|jest|vitest|npm (?:run )?test|pnpm (?:run )?test|yarn test|gradlew(?:\.bat)?\s+\S*test\w*|mvn test|go test|cargo test|dotnet test)\b")
 _PUSH = re.compile(r"(?i)\bgit\b[^|;&]*\bpush\b")
-_DELETE = re.compile(r"(?i)(?:^|[\s;&|(])(?:rm|del|rmdir|rd|Remove-Item)\s")
+_DELETE = re.compile(r"(?i)(?:^|[\s;&|(`])(?:rm|del|rmdir|rd|Remove-Item)\s")
 FAILURES = {
     "rate_limit": "사용 한도에 걸려 멈췄어요",
     "server_error": "서버 오류로 멈췄어요",
@@ -115,14 +130,15 @@ def split_recommended(label):
 
 # --- 앱에서만 승인할 일 (docs/design/web-answer.md 5절) -----------------------
 APP_ONLY = {
-    "원격에 올리는 일": ["push", "푸시", "푸쉬", "pull request", "merge", "머지", "병합", "원격 저장소"],
+    "원격에 올리는 일": ["push", "푸시", "푸쉬", "pull request", "merge", "머지", "병합", "원격 저장소", "원격에", "깃허브", "github"],
     "밖으로 내보내는 일": ["배포", "deploy", "release", "릴리스", "출시", "publish", "게시", "공개", "발송", "전송", "메일",
-                     "메시지 보내", "업로드"],
-    "돈이 드는 일": ["결제", "구매", "구독", "과금", "유료", "요금", "송금", "주문", "payment", "billing"],
+                     "메시지 보내", "업로드",
+                     "스토어", "서버에 올", "보낼까", "보내도", "보내 줘"],
+    "돈이 드는 일": ["결제", "구매", "구독", "과금", "유료", "요금", "송금", "주문", "payment", "billing", "살까", "사도 될", "사도 돼"],
     "계정이나 권한을 바꾸는 일": ["계정", "로그인", "권한", "비밀번호", "비밀값", "토큰", "api 키", "password", "secret", "token",
                        "credential"],
     "지우는 일": ["삭제", "지우", "지울", "제거", "초기화", "덮어쓰", "이력 재작성", "delete", "remove", "drop", "reset --hard",
-              "force"],
+              "force", "비울까", "비워", "날릴까", "날려", "폐기", "없앨까", "없애", "truncate"],
 }
 _PR = re.compile(r"(?<![A-Za-z])pr(?![A-Za-z])", re.I)
 
@@ -134,4 +150,4 @@ def app_only(*texts):
     for what, words in APP_ONLY.items():
         if any(w.replace(" ", "") in flat for w in words):
             return what
-    return "원격에 올리는 일" if _PR.search(whole) else ""
+    return "원격에 올리는 일" if _PR.search(whole) else "지우는 일" if _DELETE.search(whole) else ""

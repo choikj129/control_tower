@@ -15,6 +15,7 @@ NOTIFY_AFTER = 120
 WHY_RESTART = "관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요"
 WHY_LONG = "오래 기다려서 이제 앱에서만 답할 수 있어요"
 WHY_KIND = "답은 앱에서 해요"
+WHY_DOC = "결정 문서에 앱에서만 승인할 일이 있어 앱에서 답해요"
 
 
 def digest(*parts):
@@ -29,6 +30,8 @@ def project_of(cwd, root="C:\\project"):
             return rest[0]
     except ValueError:
         pass
+    if len(path.parts) == 3 and path.parts[1].lower() == "users":
+        return "홈 폴더"                         # 폴더 이름이 곧 Windows 계정 이름이라 알림에 담지 않는다
     return path.name or "알 수 없는 폴더"
 
 
@@ -51,6 +54,7 @@ class Board:
         self.no_summary = 0
         self.silent = set()                      # 일하다 쉬는데 훅이 하나도 안 온 세션
         self.started_at = None
+        self.alive = set()                       # 훅의 연결이 살아 있는 세션. 닫혔을 리 없다
         self.seq = 0
 
     # --- 저장된 것 되살리기 ---------------------------------------------------
@@ -159,11 +163,11 @@ class Board:
 
     def _prompt(self, s, ev, now):
         said = T.human_prompt(ev.get("prompt"))
-        s["turn_started_at"] = now
         s["wrap"] = None
         self._state(s, "working")
         if not said:
             return
+        s["turn_started_at"] = now
         s["last_prompt"] = T.mask(T.first_line(said, 80))
         s["step"], s["plan"] = "", None
         for i in list(self.items.values()):
@@ -306,7 +310,7 @@ class Board:
         qs = [{"question": title, "header": "", "multi": False, "options": options}] if kind != "done" else []
         self._add(now, kind, s["project"], s["id"], title, content, questions=qs, answer_why=WHY_KIND,
                   detail={"background": f"Claude가 마지막에 남긴 요약: {wrap['recap']}" if wrap["recap"] else "",
-                          "last": last[-4000:] if kind == "closing" else ""})
+                          "last": T.mask(last)[-4000:] if kind == "closing" else ""})
 
     def _fail(self, s, ev, now):
         self._state(s, "resting")
@@ -348,11 +352,11 @@ class Board:
             if r.get("name") and s["name"] != r["name"]:
                 s["name"] = T.mask(str(r["name"]))
                 self._touch(s)
-            if s["moved_at"] is None and r.get("startedAt"):
+            if s["moved_at"] is None and isinstance(r.get("startedAt"), (int, float)):
                 s["moved_at"] = r["startedAt"] / 1000
             self._compare(s, r.get("status"), r.get("waitingFor"), asked_at, now)
         for sid, s in self.sessions.items():
-            if sid in seen or s["state"] == "ended":
+            if sid in seen or sid in self.alive or s["state"] == "ended":
                 continue
             s["missing"] = s.get("missing", 0) + 1
             # 상태 목록에 나온 적이 없는 세션은 훅이 끊긴 지 10분이 지나야 닫힌 것으로 본다
@@ -452,7 +456,8 @@ class Board:
             if old and old["state"] == "waiting":
                 self._set(old, **fields)
                 continue
-            made = q["made"] if q["made"] and q["made"] <= now else now
+            # 날짜만 있으면 0시로 읽힌다. 오늘 만든 것이면 지금부터 센다
+            made = q["made"] if q["made"] and q["made"] <= now - (DAY if q["day_only"] else 0) else now
             item = self._add(made, "decision", project, "", q["title"], q["raw"], key=k, doc_path=str(path), doc_no=no)
             self._set(item, **fields)
             if first and now - made > 3600:
@@ -480,11 +485,9 @@ class Board:
                    and d["merged_into"] in ("", host["key"])]
             if not new:
                 continue
-            words = " ".join([host["title"], host["detail"].get("last", ""), host["detail"].get("background", "")] +
-                             [q["question"] + " " + q["header"] for q in host["questions"]])
             same = len(new) == len(host["questions"])
             for d in new:
-                if same or re.search(rf"\bQ{d['doc_no']}(?!\d)", words) or d["title"] in words:
+                if same or self._names(host, d):
                     self._set(d, merged_into=host["key"])
 
     # --- 보여 줄 것 -----------------------------------------------------------------
@@ -493,10 +496,25 @@ class Board:
         now_items = [i for i in self.items.values() if i["state"] == "waiting" and i["kind"] in NOW_KINDS and not i["merged_into"]]
         return sorted(now_items, key=lambda i: (not i["urgent"], NOW_KINDS[i["kind"]], i["since"], i["key"]))
 
-    def merged_only(self, item):
-        """합쳐진 결정이 앱에서만 승인할 일이면 그 이유"""
-        return next((d["detail"]["app_only"] for d in self.items.values()
-                     if d["merged_into"] == item["key"] and d["detail"].get("app_only")), "")
+    def risky_doc(self, item):
+        """이 질문이 결정 문서의 앱에서만 승인할 일을 묻는 것일 수 있으면 그 이유.
+        다른 세션이 올린 것이 확실하고 창에 번호나 제목도 없을 때만 상관없는 것으로 본다."""
+        for d in self.items.values():
+            if d["kind"] != "decision" or d["state"] != "waiting" or not d["detail"].get("app_only") \
+                    or d["project"].lower() != item["project"].lower():
+                continue
+            if d["merged_into"] == item["key"]:
+                return d["detail"]["app_only"]
+            if d.get("by") in (None, "", item["session_id"]) or self._names(item, d):
+                return WHY_DOC
+        return ""
+
+    @staticmethod
+    def _names(host, d):
+        """질문이 결정의 번호나 제목을 말하나"""
+        words = " ".join([host["title"], host["detail"].get("last", ""), host["detail"].get("background", "")] +
+                         [q["question"] + " " + q["header"] for q in host["questions"]])
+        return bool(re.search(rf"\bQ{d['doc_no']}(?!\d)", words)) or d["title"] in words
 
     def in_doc(self, item):
         return any(d["merged_into"] == item["key"] for d in self.items.values())
@@ -530,7 +548,7 @@ class Board:
         """지금 알려야 하는 항목. 부르는 쪽이 보낸 뒤 notified()를 부른다."""
         out = []
         for i in self.waiting():
-            if i["notified_at"] or i["notify_skip"] or now - i["since"] < NOTIFY_AFTER:
+            if i["notified_at"] or i["notify_skip"] or now - max(i["since"], i.get("found_at", 0)) < NOTIFY_AFTER:
                 continue
             told = i["kind"] == "decision" or self.in_doc(i)
             if told and self.other_notifier and i["project"] not in self.loud:
@@ -552,7 +570,8 @@ class Board:
             if i["state"] == "waiting" and ((i["kind"] == "done" and now - i["since"] > DAY)
                                             or (i["kind"] == "proposal" and now - i["since"] > 7 * DAY)):
                 self._gone(i, now, "expired")
-        items = [k for k, i in self.items.items() if i["state"] == "gone" and now - (i["gone_at"] or 0) > 30 * DAY]
+        items = [k for k, i in self.items.items() if i["state"] == "gone"
+                 and now - (i["since"] if i["gone_why"] == "expired" else i["gone_at"] or 0) > 30 * DAY]
         for k in items:
             del self.items[k]
         used = {i["session_id"] for i in self.items.values()}

@@ -10,6 +10,7 @@ from pathlib import Path
 from . import answer, notify, watch
 from .rules import DAY, KIND_NAME, WHY_KIND, WHY_LONG, WHY_RESTART, Board, digest
 from .store import Store
+from .text import clean
 
 BASE = Path(__file__).resolve().parent.parent
 PORT = 8780
@@ -35,11 +36,11 @@ class App:
         self.held = {}                           # 항목 -> 답을 기다리는 훅의 연결
         self.docs_read = False
         self.notify_try = {"at": 0, "times": 0}
-        self.notify_failed = False
+        self.notify_failed = self.save_failed = False
         self.threads = []
         sessions, items = self.store.load()
         self.board.restore(sessions, items, clock())
-        self.store.save(self.board)
+        self._save()
 
     # --- 켜고 끄기 -----------------------------------------------------------------
     def start(self):
@@ -47,6 +48,15 @@ class App:
             t = threading.Thread(target=f, name=f.__name__, daemon=True)
             t.start()
             self.threads.append(t)
+
+    def _save(self):
+        """저장하지 못해도 화면과 훅은 이어 간다. 못 적은 것은 다음에 다시 적는다."""
+        try:
+            self.store.save(self.board)
+            self.save_failed = False
+        except Exception as e:
+            self.save_failed = True
+            log.warning("저장하지 못함: %s", type(e).__name__)
 
     def close(self):
         self.stop.set()
@@ -61,7 +71,7 @@ class App:
         for t in self.threads:
             t.join(6)
         with self.lock:
-            self.store.save(self.board)
+            self._save()
         self.store.close()
 
     # --- 훅 -----------------------------------------------------------------------
@@ -72,6 +82,7 @@ class App:
         """답을 기다리는 훅. 붙잡을 것이면 Hold를, 아니면 None을 준다. 확실하지 않으면 붙잡지 않는다."""
         try:
             ev = json.loads(raw)
+            json.dumps(ev["tool_input"], ensure_ascii=False).encode("utf-8")   # 되돌려 줄 수 없는 글이면 붙잡지 않는다
             if self.stop.is_set() or not answer.can_hold(ev) \
                     or self.read_entries().get(ev["session_id"], {}).get("entrypoint") != "claude-desktop":
                 return None
@@ -91,7 +102,7 @@ class App:
 
     def signal(self, raw, at, hold=None):
         try:
-            ev = hold.ev if hold else json.loads(raw) if isinstance(raw, (bytes, str)) else raw
+            ev = hold.ev if hold else clean(json.loads(raw) if isinstance(raw, (bytes, str)) else raw)
             with self.lock:
                 if hold and hold.done.is_set():
                     return
@@ -99,7 +110,7 @@ class App:
                 if hold:
                     self._attach(hold, at)
                 self._settle()
-                self.store.save(self.board)
+                self._save()
             if not hold:                         # 같은 질문이 `/hook`으로도 와서 두 번 세지 않는다
                 self.store.event(at, str(ev.get("session_id")), str(ev.get("hook_event_name")), str(ev.get("tool_name") or ""))
         except Exception as e:                   # 신호 하나가 잘못돼도 나머지는 이어 간다. 내용은 남기지 않는다
@@ -115,7 +126,10 @@ class App:
         for path in read:
             self.docs.forget(path)
         if read:
-            self.look_docs()
+            try:
+                self.look_docs()
+            except Exception as e:               # 5초마다 다시 읽는다
+                log.warning("결정 문서 읽기 오류: %s", type(e).__name__)
 
     # --- 살피기 ---------------------------------------------------------------------
     def _agents(self):
@@ -131,26 +145,32 @@ class App:
     def look_agents(self):
         asked = self.clock()
         try:
-            rows = self.read_agents()
-            found = self.read_entries()
+            rows = clean(self.read_agents())
+            found = clean(self.read_entries())
         except watch.ReadFailed as e:
             with self.lock:
                 self.board.agents_failed(str(e), self.clock())
-                self.store.save(self.board)
+                self._save()
             return
         except Exception as e:
-            log.warning("상태 읽기 오류: %s", type(e).__name__)
-            with self.lock:
-                self.board.agents_failed("상태를 읽다가 오류가 났어요", self.clock())
-            return
+            return self._agents_broken(e)
         with self.lock:
-            self.entry_map = found
-            self.board.agents(rows, asked, self.clock(), found)
-            for s in self.board.sessions.values():
-                if s["state"] == "working":
-                    s["moved_at"] = max(s["moved_at"] or 0, watch.moved(s["transcript_path"]))
-            self._settle()
-            self.store.save(self.board)
+            try:
+                self.entry_map = found
+                self.board.alive = {w.sid for w in self.held.values()}
+                self.board.agents(rows, asked, self.clock(), found)
+                for s in self.board.sessions.values():
+                    if s["state"] == "working":
+                        s["moved_at"] = max(s["moved_at"] or 0, watch.moved(s["transcript_path"]))
+                self._settle()
+            except Exception as e:
+                return self._agents_broken(e)
+            self._save()
+
+    def _agents_broken(self, e):
+        log.warning("상태 읽기 오류: %s", type(e).__name__)
+        with self.lock:
+            self.board.agents_failed("상태를 읽다가 오류가 났어요", self.clock())
 
     def _docs(self):
         swept = 0
@@ -170,13 +190,13 @@ class App:
                 self.board.doc(path, project, parsed, self.clock(), error, first=not self.docs_read)
             self.docs_read = True
             self._settle()
-            self.store.save(self.board)
+            self._save()
 
     def sweep(self):
         with self.lock:
             now = self.clock()
             items, sessions = self.board.sweep(now)
-            self.store.save(self.board)
+            self._save()
             self.store.drop(items, sessions, now - 30 * DAY)
 
     # --- 알림 -----------------------------------------------------------------------
@@ -193,7 +213,7 @@ class App:
             return
         with self.lock:
             due = self.board.due(now)
-            self.store.save(self.board)
+            self._save()
         if not due:
             self.notify_try = {"at": 0, "times": 0}
             return
@@ -208,12 +228,12 @@ class App:
             with self.lock:
                 for i in due:
                     self.board._set(i, notify_skip="failed")
-                self.store.save(self.board)
+                self._save()
         else:
             self.notify_failed = False
             with self.lock:
                 self.board.notified(due, now)
-                self.store.save(self.board)
+                self._save()
         self.notify_try = {"at": 0, "times": 0}
 
     # --- 화면에 줄 것 -----------------------------------------------------------------
@@ -230,7 +250,8 @@ class App:
             names = {x["project"] for x in waiting + closed + works} | {m["project"] for g in later for m in g["msgs"]}
             source = b.source.get("agents") or {}
             return {"now": now, "items": waiting, "closed": closed, "works": works, "later": later, "unsure": b.unsure(),
-                    "ready": source.get("ok_at") is not None or b.unsure(), "alerts": self._alerts(now),
+                    "ready": source.get("ok_at") is not None or b.unsure(),
+                    "sure": not (b.unsure() or b.silent or b.no_summary >= 20 or b.bad_signals), "alerts": self._alerts(now),
                     "logos": {p: self.store.logo_of(p) for p in sorted(names)},
                     "gone": {i["key"]: i["answer_state"] for i in b.items.values()   # 열려 있는 대화방이 끝난 모습을 보이게
                              if i["state"] == "gone" and i["answer_state"] and now - (i["gone_at"] or 0) < 600}}
@@ -265,6 +286,8 @@ class App:
             out.append(["남긴 질문을 알아내지 못하고 있어요.", "세션이 끝내면서 남긴 질문은 앱에서 확인해 주세요."])
         if b.bad_signals:
             out.append([f"처리하지 못한 신호 {b.bad_signals}건.", "빠진 일이 있을 수 있어요."])
+        if self.save_failed:
+            out.append(["기록을 저장하지 못하고 있어요.", "관제탑을 다시 켜면 목록이 예전으로 돌아갈 수 있어요. 디스크를 확인해 주세요."])
         if self.notify_failed:
             out.append(["휴대폰 알림을 보내지 못했어요.", "이 화면에서 확인해 주세요."])
         return out
@@ -275,12 +298,13 @@ class App:
             if not i or i["state"] != "waiting":
                 return False
             self.board._set(i, urgent=int(bool(on)))
-            self.store.save(self.board)
+            self._save()
             return True
 
     # --- 웹에서 답하기 ------------------------------------------------------------------
     def answer(self, data):
         """화면이 보낸 답. 누른 순간의 항목을 다시 확인하고 한 번만 처리한다."""
+        self.look_docs()                         # 방금 문서에 올라온 결정까지 보고 정한다
         with self.lock:
             i = self.board.items.get(str(data.get("key")))
             if i and i["state"] == "closed":
@@ -316,19 +340,19 @@ class App:
             self.board._set(i, answer_in="app", answer_why=why or WHY_KIND)
 
     def _settle(self):
-        """풀린 질문의 연결을 끝낸다. 합쳐진 결정이 앱에서만 승인할 일이면 그 질문도 놓는다."""
+        """풀린 질문의 연결을 끝낸다. 결정 문서의 앱에서만 승인할 일을 묻는 것일 수 있으면 놓는다."""
         for key in list(self.held):
             i = self.board.items.get(key)
             if not i or i["state"] != "waiting":
                 self._let_go(key)
-            elif why := self.board.merged_only(i):
+            elif why := self.board.risky_doc(i):
                 self._let_go(key, why)
 
     def too_long(self, hold):
         with self.lock:
             if self.held.get(hold.key) is hold:
                 self._let_go(hold.key, WHY_LONG)
-                self.store.save(self.board)
+                self._save()
             hold.free()
 
     def cut(self, hold):
@@ -340,13 +364,13 @@ class App:
                 self._failed(hold.key, hold)
             hold.free()
             if not self.stop.is_set():
-                self.store.save(self.board)
+                self._save()
 
     def _send(self, item, hold, given):
         body, said = answer.to_hook(hold, given)
         del self.held[item["key"]]
         self.board._set(item, answer_state="sent", sent_digest=digest(said), sent_at=self.clock(), sent_by=hold)
-        self.store.save(self.board)
+        self._save()
         hold.free(body)
         t = threading.Timer(CONFIRM, self._late, (item["key"], hold))
         t.daemon = True
@@ -357,7 +381,7 @@ class App:
         with self.lock:
             if not self.stop.is_set():
                 self._failed(key, hold)
-                self.store.save(self.board)
+                self._save()
 
     def _failed(self, key, hold):
         i = self.board.items.get(key)

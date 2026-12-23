@@ -129,6 +129,18 @@ class Doc(Running):
         self.assertEqual(self.send([{"picks": [0]}], Cookie="tower=" + self.app.tokens["hook"]), 403)
         self.assertEqual(self.file.read_bytes(), TEXT.encode("utf-8"))
 
+    def test_not_an_answer(self):
+        """답으로 읽히지 않는 글은 쓰지 않는다"""
+        for x in ("-", "---"):
+            self.assertEqual(self.send([{"text": x}])["state"], "save_failed")
+        self.assertEqual(self.file.read_bytes(), TEXT.encode("utf-8"))
+
+    def test_bom_before_question(self):
+        raw = b"\xef\xbb\xbf" + "### Q3. 정할 것\n- 상태: 대기\n\n※ 답변:\n".encode("utf-8")
+        self.write("", raw)
+        self.assertEqual(self.send([{"text": "좋아"}])["state"], "saved")
+        self.assertEqual(self.file.read_bytes(), raw.replace("※ 답변:".encode(), "※ 답변: 좋아".encode()))
+
     def test_same_number_twice(self):
         self.write(TEXT.replace("### Q4.", "### Q3."))
         self.assertEqual(self.item()["answer_in"], "app")

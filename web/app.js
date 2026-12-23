@@ -112,7 +112,7 @@ function row(x) {
 function heading() {
   const n = waiting().length;
   if (off()) return !readClock ? "관제탑을 읽지 못했어요" : `${clock(readClock)}에는 답을 기다리는 일이 ${n}개 있었어요`;
-  return n ? `답을 기다리는 일이 ${n}개 있어요` : S.ready ? "기다리는 일이 없어요" : "세션을 확인하고 있어요";
+  return n ? `답을 기다리는 일이 ${n}개 있어요` : !S.ready ? "세션을 확인하고 있어요" : S.sure ? "기다리는 일이 없어요" : "빠진 일이 있을 수 있어요";
 }
 function list() {
   const later = [...S.closed, ...S.later];
@@ -241,6 +241,9 @@ function body(x) {
   return out;
 }
 function chat(x) {
+  if (!x && !off() && !(S.ready && S.sure)) {
+    return h("section", { class: "chat empty" }, h("p", { class: "big" }, heading()), h("p", null, S.ready ? "위에 적은 이유를 보고 앱에서 확인해 주세요." : "잠시만 기다려 주세요."));
+  }
   if (!x) {
     const team = [...new Set(S.works.map(w => w.project))];
     return h("section", { class: "chat empty" }, !off() && team.length > 0 && h("div", { class: "team" }, team.map(p => h("span", { class: `pf s84 ${tint(p)}` }, h("i", null, art(p))))),
@@ -289,7 +292,7 @@ function draw() {
   stage.className = `live ${off() ? "off" : ""} ${small ? "slim" : ""}`;
   const at = document.activeElement, key = at?.dataset?.act && [at.dataset.act, at.dataset.id];
   const own = at?.dataset?.own, mark = own !== undefined ? [at.selectionStart, at.selectionEnd] : null;
-  const common = [off(), denied, S.unsure, S.logos, small];
+  const common = [off(), denied, S.unsure, S.ready, S.sure, S.logos, small];
 
   part("alerts", [common, S.alerts, readClock?.getTime() * off()], alerts, el => $("#alerts").replaceWith(el));
   const showList = !small || !c, showChat = !small || !!c;
