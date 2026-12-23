@@ -216,7 +216,7 @@ class Board:
             shown.append({"question": str(q.get("question") or ""), "header": str(q.get("header") or ""),
                           "multi": bool(q.get("multiSelect")), "options": options})
         title = shown[0]["question"] if shown else "무엇을 묻는지 읽지 못했어요"
-        return self._add(now, "question", s["project"], s["id"], title, asked, questions=shown, answer_why=WHY_KIND)
+        return self._add(now, "question", s["project"], s["id"], title, asked, questions=shown, answer_why=ask_only(asked) or WHY_KIND)
 
     def _tool_done(self, s, tool, data, response, now):
         if tool in ("AskUserQuestion", "ExitPlanMode") or not self._of(s["id"], "permission", "question"):
@@ -439,8 +439,7 @@ class Board:
                 self._gone(i, now, "answered", "web" if i.get("answer_state") == "saved" else "app")
         for no, qs in now_open.items():
             q, k = qs[0], f"{key}#Q{no}"
-            why = T.app_only(q["title"], q["raw"])
-            why = f"{why}은 앱에서만 답할 수 있어요" if why else ""
+            only = why = why_only(q["title"], q["raw"])
             if len(qs) > 1 or not q["answerable"]:
                 why = "답을 적을 곳을 정하지 못했어요. 문서에 직접 적어 주세요"
             shown = [{"question": q["title"], "header": "", "multi": False, "options": [
@@ -449,7 +448,7 @@ class Board:
             back = "\n".join(x for x in (q["background"], f"제안: {q['proposal']}" if q["proposal"] else "", *q["more"]) if x)
             old = self.items.get(k)
             fields = {"title": T.mask(q["title"]), "questions": T.mask(shown), "content": digest(q["raw"], q["title"]),
-                      "detail": {"background": T.mask(back)}, "answer_in": "app" if why else "web", "answer_why": why}
+                      "detail": {"background": T.mask(back), "app_only": only}, "answer_in": "app" if why else "web", "answer_why": why}
             if old and old["state"] == "waiting":
                 self._set(old, **fields)
                 continue
@@ -493,6 +492,11 @@ class Board:
         """지금 답할 것. 순서: 급함, 종류, 오래된 것."""
         now_items = [i for i in self.items.values() if i["state"] == "waiting" and i["kind"] in NOW_KINDS and not i["merged_into"]]
         return sorted(now_items, key=lambda i: (not i["urgent"], NOW_KINDS[i["kind"]], i["since"], i["key"]))
+
+    def merged_only(self, item):
+        """합쳐진 결정이 앱에서만 승인할 일이면 그 이유"""
+        return next((d["detail"]["app_only"] for d in self.items.values()
+                     if d["merged_into"] == item["key"] and d["detail"].get("app_only")), "")
 
     def in_doc(self, item):
         return any(d["merged_into"] == item["key"] for d in self.items.values())
@@ -557,6 +561,17 @@ class Board:
         for k in sessions:
             del self.sessions[k]
         return items, sessions
+
+
+def why_only(*texts):
+    what = T.app_only(*texts)
+    return f"{what}은 앱에서만 답할 수 있어요" if what else ""
+
+
+def ask_only(asked):
+    """선택 질문 창에 앱에서만 승인할 일이 있으면 그 이유. 질문, 머리말, 선택지와 설명을 모두 본다."""
+    return why_only(*(x for q in asked for x in (q.get("question"), q.get("header"), *(
+        y for o in q.get("options") or [] if isinstance(o, dict) for y in (o.get("label"), o.get("description"), o.get("preview"))))))
 
 
 def find_answers(data, response):

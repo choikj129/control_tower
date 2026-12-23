@@ -8,11 +8,13 @@ import time
 from pathlib import Path
 
 from . import answer, notify, watch
-from .rules import DAY, KIND_NAME, Board, digest
+from .rules import DAY, KIND_NAME, WHY_KIND, WHY_LONG, WHY_RESTART, Board, digest
 from .store import Store
 
 BASE = Path(__file__).resolve().parent.parent
 PORT = 8780
+HOLD = 55 * 60                                   # 훅의 제한 시간(60분)보다 먼저 끝낸다
+CONFIRM = 10
 log = logging.getLogger("tower")
 
 
@@ -30,6 +32,7 @@ class App:
         self.docs = docs or watch.Docs(root)
         self.stop, self.poke = threading.Event(), threading.Event()
         self.entry_map = {}
+        self.held = {}                           # 항목 -> 답을 기다리는 훅의 연결
         self.docs_read = False
         self.notify_try = {"at": 0, "times": 0}
         self.notify_failed = False
@@ -47,6 +50,12 @@ class App:
 
     def close(self):
         self.stop.set()
+        with self.lock:
+            waiting = list(self.held.values())
+            for key in list(self.held):
+                self._let_go(key, WHY_RESTART)
+        for w in waiting:                        # 빈 응답이 나갈 때까지 잠깐 기다린다
+            w.closed.wait(1)
         self.poke.set()
         self.inbox.put(None)
         for t in self.threads:
@@ -56,8 +65,22 @@ class App:
         self.store.close()
 
     # --- 훅 -----------------------------------------------------------------------
-    def put(self, raw):
-        self.inbox.put((raw, self.clock()))
+    def put(self, raw, hold=None):
+        self.inbox.put((raw, self.clock(), hold))
+
+    def ask(self, raw):
+        """답을 기다리는 훅. 붙잡을 것이면 Hold를, 아니면 None을 준다. 확실하지 않으면 붙잡지 않는다."""
+        try:
+            ev = json.loads(raw)
+            if self.stop.is_set() or not answer.can_hold(ev) \
+                    or self.read_entries().get(ev["session_id"], {}).get("entrypoint") != "claude-desktop":
+                return None
+            hold = answer.Hold(ev, time.monotonic() + HOLD)
+        except Exception as e:
+            log.warning("붙잡지 않은 질문: %s", type(e).__name__)
+            return None
+        self.put(None, hold)                     # 앞서 온 신호를 모두 처리한 다음에 붙잡는다
+        return hold
 
     def _signals(self):
         while True:
@@ -66,14 +89,24 @@ class App:
                 return
             self.signal(*got)
 
-    def signal(self, raw, at):
+    def signal(self, raw, at, hold=None):
         try:
-            ev = json.loads(raw) if isinstance(raw, (bytes, str)) else raw
+            ev = hold.ev if hold else json.loads(raw) if isinstance(raw, (bytes, str)) else raw
             with self.lock:
+                if hold and hold.done.is_set():
+                    return
                 read = self.board.handle(ev, at)
+                if hold:
+                    self._attach(hold, at)
+                self._settle()
                 self.store.save(self.board)
-            self.store.event(at, str(ev.get("session_id")), str(ev.get("hook_event_name")), str(ev.get("tool_name") or ""))
+            if not hold:                         # 같은 질문이 `/hook`으로도 와서 두 번 세지 않는다
+                self.store.event(at, str(ev.get("session_id")), str(ev.get("hook_event_name")), str(ev.get("tool_name") or ""))
         except Exception as e:                   # 신호 하나가 잘못돼도 나머지는 이어 간다. 내용은 남기지 않는다
+            if hold:
+                with self.lock:
+                    self.held.pop(hold.key, None)
+                    hold.free()
             self.board.bad_signals += 1
             log.warning("처리하지 못한 신호: %s", type(e).__name__)
             return
@@ -116,6 +149,7 @@ class App:
             for s in self.board.sessions.values():
                 if s["state"] == "working":
                     s["moved_at"] = max(s["moved_at"] or 0, watch.moved(s["transcript_path"]))
+            self._settle()
             self.store.save(self.board)
 
     def _docs(self):
@@ -135,6 +169,7 @@ class App:
             for path, project, parsed, error in self.docs.changed():
                 self.board.doc(path, project, parsed, self.clock(), error, first=not self.docs_read)
             self.docs_read = True
+            self._settle()
             self.store.save(self.board)
 
     def sweep(self):
@@ -248,6 +283,8 @@ class App:
         """화면이 보낸 답. 누른 순간의 항목을 다시 확인하고 한 번만 처리한다."""
         with self.lock:
             i = self.board.items.get(str(data.get("key")))
+            if i and i["state"] == "closed":
+                return {"state": "app", "why": "세션이 닫혔어요. 앱에서 세션을 열어 답해 주세요"}
             if not i or i["state"] != "waiting" or i["answer_state"]:
                 return {"state": "already", "why": "앱에서 이미 답했어요"}
             if i["answer_in"] != "web" or i["merged_into"]:
@@ -259,7 +296,73 @@ class App:
                 return {"state": "app_only", "why": "이 내용은 앱에서 답해 주세요. 보내지 않았어요"}
             if i["kind"] == "decision":
                 return self._save_doc(i, given[0])
-            return {"state": "app", "why": "앱에서 답해 주세요"}
+            hold = self.held.get(i["key"])
+            return self._send(i, hold, given) if hold else {"state": "app", "why": "앱에서 답해 주세요"}
+
+    def _attach(self, hold, now):
+        """질문 항목에 기다리는 연결을 잇는다. 한 세션에서 하나만 붙잡는다."""
+        i = self.board.ask_item(self.board.sessions[hold.sid], hold.ev["tool_input"], now)
+        for key in [k for k, w in self.held.items() if w.sid == hold.sid]:
+            self._let_go(key, WHY_KIND)
+        hold.key = i["key"]
+        self.held[hold.key] = hold
+        self.board._set(i, answer_in="web", answer_why="", answer_state="")
+
+    def _let_go(self, key, why=""):
+        """빈 응답으로 연결을 끝낸다. 질문이 아직 남아 있으면 앱에서만 답하게 한다."""
+        self.held.pop(key).free()
+        i = self.board.items.get(key)
+        if i and i["state"] == "waiting":
+            self.board._set(i, answer_in="app", answer_why=why or WHY_KIND)
+
+    def _settle(self):
+        """풀린 질문의 연결을 끝낸다. 합쳐진 결정이 앱에서만 승인할 일이면 그 질문도 놓는다."""
+        for key in list(self.held):
+            i = self.board.items.get(key)
+            if not i or i["state"] != "waiting":
+                self._let_go(key)
+            elif why := self.board.merged_only(i):
+                self._let_go(key, why)
+
+    def too_long(self, hold):
+        with self.lock:
+            if self.held.get(hold.key) is hold:
+                self._let_go(hold.key, WHY_LONG)
+                self.store.save(self.board)
+            hold.free()
+
+    def cut(self, hold):
+        """훅의 연결이 끊겼다. 이미 답을 넘겼으면 전하지 못한 것으로 본다."""
+        with self.lock:
+            if self.held.get(hold.key) is hold:
+                self._let_go(hold.key)
+            elif hold.body:
+                self._failed(hold.key, hold)
+            hold.free()
+            if not self.stop.is_set():
+                self.store.save(self.board)
+
+    def _send(self, item, hold, given):
+        body, said = answer.to_hook(hold, given)
+        del self.held[item["key"]]
+        self.board._set(item, answer_state="sent", sent_digest=digest(said), sent_at=self.clock(), sent_by=hold)
+        self.store.save(self.board)
+        hold.free(body)
+        t = threading.Timer(CONFIRM, self._late, (item["key"], hold))
+        t.daemon = True
+        t.start()
+        return {"state": "sent"}
+
+    def _late(self, key, hold):
+        with self.lock:
+            if not self.stop.is_set():
+                self._failed(key, hold)
+                self.store.save(self.board)
+
+    def _failed(self, key, hold):
+        i = self.board.items.get(key)
+        if i and i["answer_state"] == "sent" and i.get("sent_by") is hold:
+            self.board._set(i, answer_state="failed")
 
     def _save_doc(self, item, given):
         try:

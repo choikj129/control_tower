@@ -1,10 +1,12 @@
 """웹에서 받은 답을 확인하고 전한다(docs/design/web-answer.md). 답의 글은 저장하지 않는다."""
+import json
 import os
 import secrets
+import threading
 from pathlib import Path
 
 from . import docs
-from .rules import digest
+from .rules import ask_only, digest
 from .text import app_only
 
 MAX_TEXT = 4000
@@ -12,6 +14,40 @@ MAX_TEXT = 4000
 
 class NotSaved(Exception):
     """문서에 쓰지 못한 이유"""
+
+
+class Hold:
+    """답을 기다리는 훅의 연결 하나. 가리지 않은 원래 입력은 여기에만 있고 저장하지 않는다."""
+
+    def __init__(self, ev, until):
+        self.ev, self.until, self.key, self.body = ev, until, "", b""
+        self.sid, self.asked = ev["session_id"], ev["tool_input"]["questions"]
+        self.done, self.closed = threading.Event(), threading.Event()
+
+    def free(self, body=b""):
+        """기다림을 끝낸다. 빈 응답은 판단하지 않음이다. 먼저 정해진 응답은 바꾸지 않는다."""
+        if not self.done.is_set():
+            self.body = body
+            self.done.set()
+
+
+def can_hold(ev):
+    """웹에서 답할 수 있는 모양인가. 앱에서만 승인할 일이거나 질문 글이 겹치면 아니다."""
+    if ev.get("hook_event_name") != "PermissionRequest" or ev.get("tool_name") != "AskUserQuestion" or not ev.get("session_id"):
+        return False
+    asked = ev["tool_input"]["questions"]
+    texts = [q["question"] for q in asked]
+    return bool(texts) and all(isinstance(t, str) and t for t in texts) and len(set(texts)) == len(texts) \
+        and all(isinstance(o["label"], str) for q in asked for o in q.get("options") or []) and not ask_only(asked)
+
+
+def to_hook(hold, given):
+    """훅에 줄 응답과 답. 질문과 선택지의 이름은 받은 원본 그대로 쓴다."""
+    said = {q["question"]: a if isinstance(a, str) else ", ".join(q["options"][n]["label"] for n in a)
+            for q, a in zip(hold.asked, given)}
+    out = {"hookEventName": "PermissionRequest",
+           "decision": {"behavior": "allow", "updatedInput": {**hold.ev["tool_input"], "answers": said}}}
+    return json.dumps({"hookSpecificOutput": out}, ensure_ascii=False).encode("utf-8"), said
 
 
 def read_picks(questions, given):
