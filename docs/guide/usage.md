@@ -7,6 +7,7 @@
 | 켜기 | `python -m tower` | 켠 창을 닫으면 관제탑도 꺼진다. **Claude 앱 밖의 PowerShell 창에서 켠다.** 앱 안의 터미널에서 켜면 앱을 끌 때 함께 꺼진다. 이미 켜져 있으면 알려 주고 끝난다 |
 | 화면 열기 | `python -m tower open` | 처음 한 번은 이 명령으로 연다. 그 뒤에는 `http://127.0.0.1:8780/`을 즐겨찾기로 열어도 된다 |
 | 끄기 | `python -m tower stop`, 또는 켠 창에서 Ctrl+C | 기다리던 질문은 앱에서 답하면 된다. 다시 켜면 목록은 그대로고 그 질문은 "앱에서만"으로 바뀐다 |
+| 로그인할 때 켜기 | `python -m tower autostart on` (끄기 `off`, 무엇을 등록하는지 보기 `show`) | Claude 앱 밖의 PowerShell에서 실행한다. 창 없이 켜지므로 끌 때는 `python -m tower stop`을 쓴다. 시작프로그램 폴더의 `control-tower.vbs`를 지워도 그만둔다. 켜지지 않으면 `data\logs\server.log`를 본다 |
 | 전역 설정에 더하기 | `python -m tower install` | 더할 내용을 보여 주고 `y`를 눌러야 더한다. 원본은 `~/.claude/backups/control-tower/`에 복사된다 |
 | 전역 설정 되돌리기 | `python -m tower uninstall` | 관제탑이 더한 훅, 질문 창 규칙, `kickoff` 스킬만 지운다 |
 

@@ -5,6 +5,7 @@ python -m tower open       화면을 브라우저로 연다
 python -m tower stop       끈다
 python -m tower install    전역 설정에 더할 것을 보여 주고, 확인을 받아 더한다
 python -m tower uninstall  더한 것만 지운다
+python -m tower autostart on|off|show  로그인할 때 켜기를 등록하거나, 지우거나, 무엇을 등록하는지 본다
 """
 import logging
 import logging.handlers
@@ -87,6 +88,9 @@ def main(args):
         from . import setup
         DATA.mkdir(exist_ok=True)
         return setup.run(args[0], load_tokens(DATA)["hook"])
+    if len(args) == 2 and args[0] == "autostart" and args[1] in ("on", "off", "show"):
+        from . import autostart
+        return autostart.run(args[1])
     print(__doc__)
     return 2
 
