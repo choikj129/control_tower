@@ -121,11 +121,11 @@ AI가 일을 나누거나 다른 세션을 지휘하기, 웹에서 새 일 시�
 ## 8. 전제와 근거
 | 내용 | 근거 |
 |---|---|
-| 훅은 데스크톱 앱에서도 돌고, 권한 요청의 허용·거부와 질문의 답을 돌려줄 수 있다. 기본 대기 시간은 10분이다 | [외부링크] [Hooks](https://code.claude.com/docs/en/hooks). 이 PC의 앱에서는 시험 전(W1·W2) |
-| 데스크톱 앱에서는 권한 요청 훅이 앱의 창과 나란히 돌고, 먼저 답한 쪽이 적용된다 | 같은 문서의 두 절을 이은 것: PermissionRequest 절(`canUseTool`로 가는 요청은 훅이 나란히 돌고 "whichever decides first applies"), Notification 절(Claude Desktop이 `canUseTool` 방식으로 Claude Code를 띄운다). 앱에서 실제로 그런지는 시험 전(W4) |
+| 훅은 데스크톱 앱에서도 돌고, 권한 요청의 허용·거부와 질문의 답을 돌려줄 수 있다. 기본 대기 시간은 10분이다 | [외부링크] [Hooks](https://code.claude.com/docs/en/hooks). 이 PC의 앱에서도 됨([연결 실험](../research/connection-test.md)) |
+| 데스크톱 앱에서는 권한 요청 훅이 앱의 창과 나란히 돌고, 먼저 답한 쪽이 적용된다 | 같은 문서의 두 절을 이은 것: PermissionRequest 절(`canUseTool`로 가는 요청은 훅이 나란히 돌고 "whichever decides first applies"), Notification 절(Claude Desktop이 `canUseTool` 방식으로 Claude Code를 띄운다). 앱에서도 권한과 선택 질문 모두 그러했다(연결 실험) |
 | 시간이 넘은 훅의 결과는 버려지고 원래 승인 흐름으로 간다 | 같은 문서 |
-| 훅으로 쉬는 세션을 깨울 수 있다(`asyncRewake`) | 같은 문서. 시험 전(W3) |
-| `claude agents --json`에 앱 세션이 나온다 | 이 PC에서 확인(2026-12-23, 2.1.346). 앱 세션 하나, "작업 중"만 봤고 "기다림"은 확인 전 |
+| 훅으로 쉬는 세션을 깨울 수 있다(`asyncRewake`) | 같은 문서. 앱에서 깨어나지만, 사용자가 미리 허락해야 답으로 받아들인다(연결 실험) |
+| `claude agents --json`에 앱 세션이 나온다 | 이 PC에서 확인(2026-12-23, 2.1.346). 권한과 선택 질문을 기다리는 상태도 나온다(연결 실험) |
 | 그 명령은 바깥 프로그램이 세션 상태를 읽는 공식 방법이고, 무엇을 기다리는지(`waitingFor`)도 준다 | [외부링크] [Agent view](https://code.claude.com/docs/en/agent-view) "Read session state from a script" |
 | 앱의 세션을 바깥에서 여는 공식 링크는 찾지 못했다. `claude --desktop --resume <id>`는 터미널 세션을 앱에서 여는 명령이다 | [외부링크] [Desktop](https://code.claude.com/docs/en/desktop) |
 
