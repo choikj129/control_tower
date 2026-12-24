@@ -148,11 +148,19 @@ _MORE = {
     "돈이 드는 일": re.compile(r"(?<![가-힣\d])(?:살까|사도\s*[될돼되]|사기로)"),
     "지우는 일": re.compile(r"(?<![가-힣])비(?:울까|우기|우고|워)|" + _DELETE.pattern.removeprefix("(?i)"), re.I),
 }
+# 막는 말이 들어 있어도 그 일을 하자는 뜻이 아닌 것. 한 줄 안에서 그대로 이어질 때만 뺀다.
+# "push / 없음"처럼 선택지 둘이 붙어 보이거나 "하나 머지할까요"가 지워지지 않게 빈칸을 없애기 전에 본다
+_NOT = re.compile(
+    r"나머지|drop-?down|(?:en|work|rein)force|로그인\s?(?:할\s?때|하면|한\s?뒤|한\s?후|직후)|"
+    r"(?<![가-힣A-Za-z])(?:" + "|".join(re.escape(w) for words in APP_ONLY.values() for w in words) + r")"
+    r"[ ]?(?:기능|단추|버튼)?(?:은|는|이|을|를|도)?[ ]?(?:없음|없이(?!는)|없는|하지[ ]?않(?:음|기|고|는|아요|습니다)|안[ ]함)"
+    r"(?![^.?!\n]{0,15}(?:해제|취소|말고|아니|풀|끄|끌|끕|바꾸|바꿀))", re.I)
 
 
 def app_only(*texts):
     """앱에서만 승인할 일로 보이면 무슨 일인지, 아니면 빈 글을 돌려준다. 대소문자와 띄어쓰기는 가리지 않는다."""
     whole = "\n".join(str(t or "") for t in texts)
+    whole = _NOT.sub(" . ", whole)
     flat = re.sub(r"\s+", "", whole).lower()
     for what, words in APP_ONLY.items():
         if any(w.replace(" ", "") in flat for w in words):

@@ -457,6 +457,17 @@ class Secrets(unittest.TestCase):
                   "7살까지", "화살까지", "CSV로 내보낼까요?", "준비우선"):
             self.assertEqual(text.app_only(s), "", s)
 
+    def test_not_app_only(self):
+        """W20: 하자는 뜻이 아닌 말은 막지 않고, 비슷하게 생긴 진짜 질문은 막는다"""
+        for s in ("나머지 화면을 그릴까요?", "1단계(리서치, 주문 기능 없음) 구현을 시작합니다.", "push 없이 커밋만", "파일은 삭제하지 않고 옮기기",
+                  "로그인할 때 창 없이 켤까요?", "dropdown으로 고르기", "결제는 하지 않음"):
+            self.assertEqual(text.app_only(s), "", s)
+        for s in ("하나 머지할까요?", "나머지도 머지할까요?", "나머지를 삭제할까요?", "주문할까요?", "주문 기능 없음. 대신 바로 결제할까요?", "확인 없이 push",
+                  "백업 없이 삭제", "push 없이는 끝나지 않아요", "삭제하지 않을까요?", "삭제 금지를 풀까요?", "로그인 정보를 바꿀까요?", "push하지 않으면 안 돼요",
+                  "주문 기능 없음 설정을 풀까요?", "push 없는 방식 말고 다르게", "삭제하지 않음을 해제"):
+            self.assertTrue(text.app_only(s), s)
+        self.assertTrue(text.app_only("올릴까요?", "push", "없음"))
+
     def test_home_folder(self):
         """WN4: 홈 폴더에서 연 세션의 이름으로 계정 이름이 나가지 않는다"""
         self.assertEqual(project_of("C:\\Users\\Someone"), "홈 폴더")
