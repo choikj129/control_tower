@@ -130,6 +130,13 @@ class Access(Running):
         self.assertIn("SameSite=Strict", r.getheader("Set-Cookie"))
         self.assertIn("default-src 'self'", r.getheader("Content-Security-Policy"))
 
+    def test_tab_icon(self):
+        """W32: 화면이 가리키는 탭 아이콘을 그림으로 돌려준다"""
+        self.assertIn(b'<link rel="icon" href="/icon.svg"', self.page("GET", "/")[1])
+        code, body, r = self.page("GET", "/icon.svg")
+        self.assertEqual((code, r.getheader("Content-Type")), (200, "image/svg+xml"))
+        self.assertTrue(body.startswith(b"<svg"))
+
     def test_only_loopback(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
 

@@ -18,3 +18,4 @@
 - Q15 (차단) 웹에서 답하는 칸의 모양 → 확정: 질문 말풍선 안에서 고르거나 직접 쓰고, 보낸 답은 내 말풍선과 도착 표시로 보임 — 질문이 여러 개여도 어느 질문의 답인지 헷갈리지 않음. 적용: design/screen.md, design/mockup.html (2026-12-23)
 - Q16 (차단) 세 번째 검증에서 남은 문제를 한 번 더 고칠지 → 한 번 더 고치기: worktree의 결정 문서까지 읽고, 고친 문서 목록을 저장하고, 빠진 말을 다시 막은 뒤 고친 곳만 다시 검증 — 앱에서만 승인할 일은 어떤 경로로도 웹에서 승인하지 않는다는 요구사항(W20)을 지키려고. 적용: design/web-answer.md, tower/app.py, tower/watch.py (2026-12-23)
 - Q17 (차단) 로그인할 때 관제탑을 자동으로 켜기 → career_flow와 같은 방식으로 켬: 시작프로그램 폴더의 `.vbs`가 창 없이 켜고, 이미 켜져 있으면 아무것도 하지 않고, 출력은 `data\logs\server.log`에 남김 — 사용자가 정함. 요구사항 W31로 더함. 적용: requirements/waiting-list-requirements.md, design/architecture.md, guide/usage.md (2026-12-24)
+- 탭 아이콘의 모양 → 굵게 다듬은 관제탑 로고만. 30분을 넘긴 일이 있을 때 켜는 빨간 점은 넣지 않음 — 사용자가 정함. 요구사항 W32로 더함. 적용: web/icon.svg, design/screen.md (2026-12-24)

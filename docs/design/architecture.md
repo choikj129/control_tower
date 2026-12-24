@@ -19,7 +19,7 @@
 | 살피기 | `tower/watch.py` | 세션 상태와 결정 문서를 주기적으로 읽음 |
 | 답 전하기 | `tower/answer.py` | 선택 질문의 훅에 답 주기, 결정 문서의 답 줄 쓰기, 앱에서만 승인할 일 가려내기([웹에서 답하기](web-answer.md)) |
 | 알림 | `tower/notify.py` | ntfy로 보내기 |
-| 화면 | `web/index.html`, `web/app.js`, `web/style.css` | 보여 주기. 모양은 [화면](screen.md)과 견본을 따른다 |
+| 화면 | `web/index.html`, `web/app.js`, `web/style.css`, `web/icon.svg` | 보여 주기. 모양은 [화면](screen.md)과 견본을 따른다 |
 
 - Python 3.11 표준 라이브러리만 쓴다. 프로그램 하나이고 관리자 권한이 필요 없다(WN9).
 - 주소는 `http://127.0.0.1:8780`. 8765, 8770은 다른 도구가 쓰므로 피한다.

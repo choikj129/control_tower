@@ -16,7 +16,8 @@ from urllib.parse import parse_qs, urlsplit
 from .store import LOGO_NAME
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+          "/icon.svg": ("icon.svg", "image/svg+xml")}
 MAX_HOOK, MAX_PAGE = 32 * 1024 * 1024, 1024 * 1024
 COOKIE = "tower"
 log = logging.getLogger("tower")
