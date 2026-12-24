@@ -2,6 +2,7 @@
 import base64
 import http.client
 import json
+import re
 import sqlite3
 import struct
 import tempfile
@@ -132,8 +133,8 @@ class Access(Running):
 
     def test_tab_icon(self):
         """W32: 화면이 가리키는 탭 아이콘을 그림으로 돌려준다"""
-        self.assertIn(b'<link rel="icon" href="/icon.svg"', self.page("GET", "/")[1])
-        code, body, r = self.page("GET", "/icon.svg")
+        href = re.search(rb'<link rel="icon" href="([^"]+)"', self.page("GET", "/")[1])[1].decode()
+        code, body, r = self.page("GET", href)
         self.assertEqual((code, r.getheader("Content-Type")), (200, "image/svg+xml"))
         self.assertTrue(body.startswith(b"<svg"))
 
