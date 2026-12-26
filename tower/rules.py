@@ -6,10 +6,10 @@ from pathlib import PureWindowsPath
 
 from . import text as T
 
-NOW_KINDS = {"permission": 1, "question": 1, "unknown": 1, "closing": 2, "decision": 3, "failure": 4}
-KIND_NAME = {"permission": "권한 요청", "question": "선택 질문", "unknown": "알 수 없는 기다림", "closing": "멈추고 남긴 질문",
+NOW_KINDS = {"permission": 1, "question": 1, "unknown": 1, "closing": 2, "proposal": 3, "decision": 4, "failure": 5}
+KIND_NAME = {"permission": "권한 요청", "question": "선택 질문", "unknown": "알 수 없는 기다림", "closing": "멈추고 남긴 질문", "proposal": "마무리 질문",
              "decision": "작업을 막는 결정", "failure": "실패로 멈춤"}
-LEFTOVER = ("question", "closing", "failure")     # 세션이 닫혀도 남기는 것
+LEFTOVER = ("question", "closing", "proposal", "failure")     # 세션이 닫혀도 남기는 것
 DAY = 86400
 NOTIFY_AFTER = 120
 WHY_RESTART = "관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요"
@@ -318,7 +318,7 @@ class Board:
         content = [kind, title]
         if any(i["content"] == digest(content) for i in old):
             return
-        if kind == "done" and any(i["kind"] == "closing" for i in old):
+        if kind == "done" and any(i["kind"] != "done" for i in old):
             return                               # 남긴 질문은 새 지시나 새 질문이 올 때까지 둔다
         for i in old:
             self._gone(i, now, "replaced")
@@ -327,7 +327,7 @@ class Board:
         qs = [{"question": title, "header": "", "multi": False, "options": options}] if kind != "done" else []
         self._add(now, kind, s["project"], s["id"], title, content, questions=qs, answer_why=WHY_KIND,
                   detail={"background": f"Claude가 마지막에 남긴 요약: {wrap['recap']}" if wrap["recap"] else "",
-                          "last": T.mask(last)[-4000:] if kind == "closing" else ""})
+                          "last": T.mask(last)[-4000:] if kind != "done" else ""})
 
     def _fail(self, s, ev, now):
         self._state(s, "resting")
@@ -494,7 +494,7 @@ class Board:
                 if not host or host["state"] != "waiting" or i["state"] != "waiting":
                     self._set(i, merged_into="")
         for host in list(self.items.values()):
-            if host["kind"] not in ("question", "closing") or host["state"] != "waiting":
+            if host["kind"] not in ("question", "closing", "proposal") or host["state"] != "waiting":
                 continue
             turn = (self.sessions.get(host["session_id"]) or {}).get("turn_started_at")
             new = [d for d in self.items.values() if d["kind"] == "decision" and d["state"] == "waiting"
@@ -549,8 +549,7 @@ class Board:
             rows = [i for i in self.items.values() if i["kind"] == kind and i["state"] == "waiting" and now - i["since"] < limit]
             return [(i["project"], i["title"], "") for i in sorted(rows, key=lambda i: -i["since"])]
         docs = sorted(self.docs.values(), key=lambda d: d["project"])
-        out = [("proposal", "끝내면서 한 제안", of("proposal", 7 * DAY)),
-               ("assumption", "가정 검토", [(d["project"], len(d["assumptions"]), "") for d in docs if d["assumptions"]]),
+        out = [("assumption", "가정 검토", [(d["project"], len(d["assumptions"]), "") for d in docs if d["assumptions"]]),
                ("done", "완료 보고", of("done", DAY)),
                ("unreadable", "읽지 못한 결정 문서", [(d["project"], d["error"], d["path"]) for d in docs if d["error"]])]
         return [x for x in out if x[2]]

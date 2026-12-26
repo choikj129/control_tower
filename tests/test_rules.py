@@ -76,10 +76,21 @@ class Appear(Base):
         self.feed(done("mcp__ccd_turn__update_plan", {"advance": True}))
         self.assertEqual(self.b.sessions["s1"]["step"], "둘")
 
-    def test_proposal_is_later(self):
-        self.feed(done("mcp__ccd_turn__wrap_up", {"recap": "r", "ask": "이것도 할까요?"}), ev("Stop"))
-        self.assertEqual(self.kinds(), [])
-        self.assertEqual(self.b.later(T0 + 1)[0][:2], ("proposal", "끝내면서 한 제안"))
+    def test_proposal_waits(self):
+        """Q23, Q24: 답이 없어도 된다고 한 마무리 질문도 기다리는 일이고, 2분 뒤 알린다"""
+        wrap = "mcp__ccd_turn__wrap_up"
+        self.feed(done(wrap, {"recap": "r", "ask": "이것도 할까요?", "actions": [{"label": "하기"}, {"label": "나중에"}]}), ev("Stop"))
+        self.assertEqual((self.kinds(), self.b.later(T0 + 1)), (["proposal"], []))
+        self.assertEqual([len(self.b.due(T0 + n)) for n in (60, 130)], [0, 1])
+        self.feed(ev("UserPromptSubmit", prompt="<task-notification>x</task-notification>"), ev("Stop", last_assistant_message="끝"), at=T0 + 9)
+        self.assertEqual(self.kinds(), ["proposal"])          # 자동으로 돈 차례의 완료 보고에 밀리지 않는다
+        self.feed(done(wrap, {"recap": "r", "ask": "할까요?", "blocked": True}, sid="s2"), ev("Stop", sid="s2"), at=T0 + 20)
+        self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "정할 것")), T0)
+        self.assertEqual(self.kinds(), ["closing", "proposal", "decision"])
+        self.b.close("s1", T0 + 30)
+        self.assertEqual([i["kind"] for i in self.b.closed()], ["proposal"])
+        self.feed(ev("UserPromptSubmit", prompt="응 해 줘"), at=T0 + 40)
+        self.assertEqual((self.b.closed(), self.kinds()), ([], ["closing", "decision"]))
 
     def test_second_stop_keeps_question(self):
         """응답 규칙 훅 때문에 Stop이 두 번 와도, 자동 알림으로 차례가 돌아도 남긴 질문은 그대로다"""

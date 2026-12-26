@@ -24,3 +24,5 @@
 - Q20 (차단) 최근 작업 탭의 화면 디자인 → 확정: 위쪽 탭, 프로젝트마다 마지막에 한 일 두 줄, 누르면 날짜로 나눈 세션 말풍선 — 확정한 화면의 색, 로고, 말풍선을 그대로 씀. 적용: design/screen.md, design/mockup-recent.html (2026-12-26)
 - Q21 (차단) 예약 작업만 돌아간 프로젝트를 최근 작업에 넣을지 → 뺌: 사용자가 직접 지시한 세션만 보임 — 매일 도는 예약 작업이 목록 위를 차지하지 않게. 적용: design/data-and-rules.md 11절 (2026-12-26)
 - Q22 (차단) 예약 작업을 따로 보는 탭 → 세 번째 탭 "예약 작업"을 견본대로 확정하고 구현: 예약 작업마다 한 줄, 누르면 돌 때마다의 시각과 결과 — 직접 지시한 일과 섞지 않으면서 결과를 보려고 사용자가 정함. 요구사항 W33으로 더함. 적용: requirements/waiting-list-requirements.md, design/screen.md, design/data-and-rules.md, design/mockup-recent.html (2026-12-26)
+- Q23 (차단) 앱 마무리 상자의 질문을 어디에 보일지 → 모두 기다리는 일에 보이기: 멈추고 남긴 질문 다음, 결정 문서 앞. "답이 없어도 되는 제안은 나중에 볼 것"이라고 정한 Q8의 그 부분을 바꿈 — 사용자는 이것을 기다리는 일로 보고, 12-24부터 이런 질문 43개 가운데 42개에 새 지시가 이어짐. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md, design/screen.md, guide/how-it-works.md, planning/waiting-list-service.md (2026-12-26)
+- Q24 (차단) 마무리 상자의 질문도 휴대폰으로 알릴지 → 다른 기다리는 일처럼 2분 뒤 알리기 — 2분을 넘긴 것은 42개 가운데 27개라 알림이 하루 열 번 안팎 늘 수 있음. 적용: 위와 같음 (2026-12-26)

@@ -31,7 +31,7 @@ const ICONS = {
   tick: "<path d='M5 13l4 4L19 7'/>",
   ticks: "<path d='M2 13l4 4L15 8M11 16l1 1 9-9'/>",
 };
-const SHORT = { permission: "권한", question: "질문", unknown: "모름", closing: "남긴 질문", decision: "결정", failure: "실패" };
+const SHORT = { permission: "권한", question: "질문", unknown: "모름", closing: "남긴 질문", proposal: "마무리", decision: "결정", failure: "실패" };
 const LATE = 1800;
 
 // --- 그리는 도구 -------------------------------------------------------------
