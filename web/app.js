@@ -59,7 +59,7 @@ const button = (act, id, attrs, ...kids) => h("button", { type: "button", "data-
 // --- 가진 것 -----------------------------------------------------------------
 let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, recent: [], routines: [], unsure: false, ready: false };
 let readAt = 0, readClock = null, fails = 0, denied = false;
-let tab = "wait", sel = null, hold = null, picker = false, enter = false, composing = false, sending = false;
+let tab = "wait", sel = null, hold = null, blank = false, picker = false, enter = false, composing = false, sending = false;
 const answers = new Map(), opened = new Set();
 
 const off = () => denied || fails >= 2 || !readClock;
@@ -68,8 +68,9 @@ const now = () => S.now + (performance.now() - readAt) / 1000;
 const waiting = () => S.items.filter(x => !hold || x.key !== hold.key);
 const rooms = () => [...(hold ? [hold] : []), ...S.items, ...S.works, ...S.closed, ...S.later];
 const done = () => tab === "recent" ? S.recent : tab === "routine" ? S.routines : null;     // 답을 기다리지 않는 두 탭
-const chosen = () => done() ? done().find(x => x.key === sel) || (slim() ? null : done()[0] || null)
-  : rooms().find(x => x.key === sel) || (slim() ? null : waiting()[0] || null);
+const chosen = () => done() ? done().find(x => x.key === sel) || null
+  : rooms().find(x => x.key === sel) || (slim() || blank ? null : waiting()[0] || null);
+const unpicked = () => !chosen() && (done() || (blank ? waiting() : [])).length > 0;       // 탭을 옮긴 뒤 아직 고르지 않음
 const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRoutine = x => x.key.startsWith("routine:"), isRecent = x => x.key.startsWith("recent:") || isRoutine(x);
 const unsure = x => !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
 const dim = x => isGroup(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
@@ -321,6 +322,7 @@ function body(x) {
   return out;
 }
 function chat(x) {
+  if (unpicked()) return h("section", { class: "chat empty" });
   if (!x && done()) return h("section", { class: "chat empty" }, h("p", { class: "big" }, "아직 보여 줄 작업이 없어요"), h("p", null, tab === "routine" ? "앱의 예약 작업이 돌면 여기에 나와요." : "앱에서 지시한 일이 끝나면 여기에 나와요."));
   if (!x && !off() && !(S.ready && S.sure)) {
     return h("section", { class: "chat empty" }, h("p", { class: "big" }, heading()), h("p", null, S.ready ? "위에 적은 이유를 보고 앱에서 확인해 주세요." : "잠시만 기다려 주세요."));
@@ -391,7 +393,7 @@ function draw() {
     const a = c && answers.get(c.key);
     const mineNow = a && [a.st, a.msg, a.retry, a.q.map(q => [q.own, [...q.on]])];
     const quiet = c && isWork(c) ? { ...c, moved: Math.floor(c.moved / 60) } : c;
-    part("chat", [common, quiet, c === hold, c && opened.has(c.key), picker, sending, mineNow, !c && [...new Set(S.works.map(w => w.project))]], () => chat(c), el => {
+    part("chat", [common, quiet, c === hold, c && opened.has(c.key), picker, sending, mineNow, unpicked(), !c && [...new Set(S.works.map(w => w.project))]], () => chat(c), el => {
       const old = $(".chat"), same = draw.key === c?.key, log = $(".log"), top = log?.scrollTop || 0;
       const end = c && isRecent(c) && (!same || !log || log.scrollHeight - top - log.clientHeight < 40);      // 처음 열었거나 맨 아래를 보고 있었다
       if (enter) el.classList.add("enter");
@@ -544,9 +546,12 @@ document.addEventListener("click", e => {
     if (hold && hold.key !== id) hold = null;
     enter = act === "pick" && c?.key !== id;
     sel = act === "pick" ? id : null;
+    if (sel) blank = false;
     return draw();
   }
   if (act === "tab") {
+    if (id === tab) return;
+    blank = true;
     picker = false;
     hold = sel = null;
     tab = id;
@@ -619,5 +624,33 @@ document.addEventListener("keydown", e => {
   draw();
   $(".lg")?.focus();
 });
-addEventListener("resize", draw);
+
+// --- 목록 폭 --------------------------------------------------------------------
+const grip = h("div", { id: "grip", role: "separator", "aria-orientation": "vertical", "aria-label": "목록 폭", title: "끌어서 목록 폭 바꾸기", tabindex: "0" });
+const least = 290, most = () => Math.max(least, Math.min(640, innerWidth - (innerWidth > 980 ? 620 : 378)));     // 대화방이 읽을 만큼은 남긴다
+let wide = 0;                                                   // 사용자가 정한 폭. 0이면 화면에 맞춘 처음 폭
+try { wide = +localStorage.getItem("listWidth") || 0; } catch { /* 저장을 막은 브라우저 */ }
+function widen(to) {
+  const log = $(".log:has(.job)"), end = log && log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  if (to) wide = Math.round(Math.min(most(), Math.max(least, to)));
+  if (wide) $("#main").style.setProperty("--w", Math.min(most(), Math.max(least, wide)) + "px");
+  for (const [k, v] of [["min", least], ["max", most()], ["now", grip.offsetLeft + 5]]) grip.setAttribute("aria-value" + k, v);
+  if (end) log.scrollTop = 1e6;
+}
+function keepWidth() {
+  try { localStorage.setItem("listWidth", wide); } catch { /* 이번에만 쓴다 */ }
+}
+grip.addEventListener("pointerdown", e => { if (e.button === 0) grip.setPointerCapture(e.pointerId); });
+grip.addEventListener("pointermove", e => { if (grip.hasPointerCapture(e.pointerId)) widen(e.clientX - $("#main").getBoundingClientRect().left); });
+grip.addEventListener("pointerup", () => { if (wide) keepWidth(); });
+grip.addEventListener("keydown", e => {
+  const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  widen(grip.offsetLeft + 5 + step);
+  keepWidth();
+});
+$("#main").append(grip);
+widen();
+addEventListener("resize", () => { widen(); draw(); });
 loop();
