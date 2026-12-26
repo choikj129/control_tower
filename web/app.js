@@ -61,6 +61,14 @@ let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos
 let readAt = 0, readClock = null, fails = 0, denied = false;
 let tab = "wait", sel = null, hold = null, blank = false, picker = false, enter = false, composing = false, sending = false;
 const answers = new Map(), opened = new Set();
+/** 새로고침해도 보던 탭과 고른 줄을 그대로 둔다. 브라우저 탭을 닫으면 잊는다. */
+try {
+  const was = JSON.parse(sessionStorage.getItem("place"));
+  if (was && ["wait", "recent", "routine"].includes(was.tab)) ({ tab, sel, blank } = was);
+} catch { /* 처음부터 시작한다 */ }
+function keepPlace() {
+  try { sessionStorage.setItem("place", JSON.stringify({ tab, sel, blank })); } catch { /* 이번에만 쓴다 */ }
+}
 
 const off = () => denied || fails >= 2 || !readClock;
 const slim = () => innerWidth < 700;
@@ -403,6 +411,7 @@ function draw() {
     });
   }
   enter = false;
+  keepPlace();
   times();
   if (document.activeElement === document.body) {
     if (mark) {
