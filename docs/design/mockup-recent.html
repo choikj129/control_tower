@@ -78,7 +78,7 @@ code.ko{font:inherit;font-size:14.500px}
 code{white-space:pre-wrap;max-height:260px;overflow:auto}
 </style></head><body><div id="stage" class="live"><div id="alerts"></div><main id="main"></main></div><div id="toast" role="status" hidden></div><script>
 const T0 = Date.now() / 1000, MIN = 60, H = 3600, D = 86400;
-const job = (session, ago, text, link = "claude://", working = false) => ({ session, cwd: "C:\\project\\sample", at: T0 - ago, text, link, working });
+const job = (session, ago, text, link = "claude://", working = false) => ({ session, cwd: "C:\\project\\sample", at: T0 - ago, moved: T0 - ago, text, link, working });
 const room = (project, jobs) => ({ key: "recent:" + project, project, moved: jobs[0].at, working: jobs.some(j => j.working), jobs });
 const q = (key, project, session, since, question) => ({ key, kind: "question", name: "선택 질문", project, session, cwd: "C:\\project\\" + project, title: question, code: "", background: "", notes: [], since: T0 - since, urgent: false, questions: [{ question, header: "", multi: false, options: [{ label: "목록 위", description: "", recommended: true }, { label: "목록 아래", description: "", recommended: false }] }], answer_in: "web", why: "", answer_state: "", state: "waiting", doc_path: "", doc_no: "", hash: "1", link: "claude://" });
 const run = (ago, text, working = false) => job("", ago, text, "claude://", working);
