@@ -194,9 +194,13 @@ class Signals(Running):
         self.hook(request("AskUserQuestion", ask("a?")))
         self.until(lambda s: s["items"])
         self.app.read_agents = broken
-        for _ in range(3):
-            self.app.look_agents()
-        s = self.state()
+        for _ in range(20):                      # 바꾸기 전에 시작한 읽기가 늦게 끝나면 실패한 수가 처음으로 돌아간다
+            for _ in range(3):
+                self.app.look_agents()
+            s = self.state()
+            if s["unsure"]:
+                break
+            time.sleep(0.05)
         self.assertTrue(s["unsure"] and s["items"])
         self.assertIn("세션 상태를 확인하지 못하고 있어요.", [a[0] for a in s["alerts"]])
 
