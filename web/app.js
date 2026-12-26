@@ -479,7 +479,12 @@ async function post(path, data) {
 
 // --- 누르기 --------------------------------------------------------------------
 function toast(text) {
-  const b = $("#toast");
+  const b = $("#toast"), bar = $(".chat .bar"), at = (bar || $(".chat") || document.body).getBoundingClientRect();
+  if (at.width) {                               // 대화방의 입력 칸 바로 위, 가운데에 맞춘다
+    b.style.left = at.left + at.width / 2 + "px";
+    b.style.bottom = (bar ? innerHeight - at.top + 14 : 40) + "px";
+    b.style.maxWidth = Math.min(at.width, innerWidth - 32) + "px";
+  }
   b.textContent = text;
   b.hidden = false;
   clearTimeout(toast.t);

@@ -70,6 +70,8 @@ code.ko{font:inherit;font-size:14.500px}
 .l1 b{overflow:hidden;text-overflow:ellipsis}.l1 small:empty{display:none}
 .log:has(.job){display:flex;flex-direction:column}.log:has(.job)>.in{width:100%;margin-top:auto}
 .pv.two{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.4;margin-top:1px}
+/* 답을 기다리는 방의 말풍선은 넓게 쓴다 */
+.live .in{grid-template-columns:minmax(0,1fr)}.live .msg:not(.me,.job,.who) .b{min-width:0;max-width:min(680px,100%)}.live .msg:not(.me,.job,.who) .b:is(:has(.opts),:has(.ch)){width:680px}
 .live .job{gap:7px}.job .b{min-width:0;max-width:100%;display:grid;gap:4px}.jt{font-weight:700;font-size:16px;letter-spacing:-.01em}.at{flex:none;padding-bottom:3px;font-size:12.500px;color:#50535b;white-space:nowrap;font-variant-numeric:tabular-nums}.jo{justify-self:start;margin:4px 0 0 -10px;padding:5px 10px;border-radius:14px;font-size:14px;font-weight:600;color:#50535b}.jo:hover{background:var(--soft);color:var(--ink)}
 /* 색 짝과 로고 크기 */
 .c0{--t:var(--t0);--f:var(--f0)}.c1{--t:var(--t1);--f:var(--f1)}.c2{--t:var(--t2);--f:var(--f2)}.c3{--t:var(--t3);--f:var(--f3)}.c4{--t:var(--t4);--f:var(--f4)}.c5{--t:var(--t5);--f:var(--f5)}.c6{--t:var(--t6);--f:var(--f6)}.c7{--t:var(--t7);--f:var(--f7)}.ct{--t:var(--ink);--f:#fff}
