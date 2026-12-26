@@ -353,7 +353,7 @@ class Logos(Running):
         first = self.until(lambda s: s["items"])["logos"][p]
         self.page("POST", "/logo", {"project": p, "symbol": 5})
         self.page("POST", "/logo", {"project": p, "color": 3})
-        self.assertEqual(self.state()["logos"][p], {"s": 5, "c": 3, "img": ""})
+        self.assertEqual(self.state()["logos"][p], {"s": 5, "c": 3, "img": "", "tint": ""})
         r = json.loads(self.page("POST", "/logo", {"project": p, "image": base64.b64encode(png()).decode()})[1])
         self.assertTrue(r["ok"])
         code, body, _ = self.page("GET", "/logo/" + r["logo"]["img"])
@@ -368,6 +368,35 @@ class Logos(Running):
         self.assertEqual(self.app.store.logo_of(p), first)
         self.assertEqual(list(self.app.store.logos.iterdir()), [])
 
+    def test_tint(self):
+        """W29: 이미지로 바꾸면 이미지의 색을 쓰고, 색이나 심볼을 고르면 고른 색을 쓴다"""
+        s, p, tint = self.app.store, "workout_coach", "#ff6138/#33120a"
+        self.hook(request("AskUserQuestion", ask("a?")))
+        first = self.until(lambda s: s["items"])["logos"][p]
+        image = base64.b64encode(png()).decode()
+        r = json.loads(self.page("POST", "/logo", {"project": p, "image": image, "tint": tint})[1])["logo"]
+        self.assertEqual((r["tint"], r["c"]), (tint, first["c"]))
+        s.set_logo(p, tint="#000000/#ffffff")                 # 이미 정한 색은 다시 뽑은 것으로 바꾸지 않는다
+        self.assertEqual(s.logo_of(p)["tint"], tint)
+        s.set_logo(p, color=2)
+        self.assertEqual((s.logo_of(p)["tint"], s.logo_of(p)["c"], s.logo_of(p)["img"]), ("", 2, r["img"]))
+        s.set_logo(p, image=png(), tint=tint)
+        s.set_logo(p, symbol=1)
+        self.assertEqual(s.logo_of(p), {"s": 1, "c": 2, "img": "", "tint": ""})
+        s.set_logo(p, tint=tint)
+        self.assertEqual(s.logo_of(p)["tint"], "")
+        with s.db:                                            # 이 칸이 없던 자료
+            s.set_logo(p, image=png(), tint=tint)
+            s.db.execute("ALTER TABLE logo DROP COLUMN tint")
+        self.down()
+        self.boot()
+        s = self.app.store
+        self.assertIsNone(s.logo_of(p)["tint"])
+        s.set_logo(p, tint=tint)
+        self.assertEqual(s.logo_of(p)["tint"], tint)
+        s.set_logo(p, reset=True)
+        self.assertEqual(s.logo_of(p), first)
+
     def test_refuse(self):
         self.hook(request("AskUserQuestion", ask("a?")))
         self.until(lambda s: s["items"])
@@ -377,7 +406,7 @@ class Logos(Running):
                 check_png(bad)
             code, *_ = self.page("POST", "/logo", {"project": "workout_coach", "image": base64.b64encode(bad).decode()})
             self.assertEqual(code, 400)
-        for bad in ({"symbol": 12}, {"symbol": -1}, {"color": 8}, {"symbol": "1"}, {"symbol": True}, {"image": "%%"}):
+        for bad in ({"symbol": 12}, {"symbol": -1}, {"color": 8}, {"symbol": "1"}, {"symbol": True}, {"image": "%%"}, {"tint": "red"}, {"tint": "#ff6138/#33120a\n"}, {"tint": 1}):
             self.assertEqual(self.page("POST", "/logo", {"project": "workout_coach", **bad})[0], 400, bad)
         self.assertEqual(self.page("POST", "/logo", {"project": "../x", "symbol": 1})[0], 400)
 

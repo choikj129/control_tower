@@ -206,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
             image = None
             if data.get("image") is not None:
                 image = base64.b64decode(str(data["image"]), validate=True)
-            self.app.store.set_logo(project, data.get("symbol"), data.get("color"), image, data.get("reset") is True)
+            self.app.store.set_logo(project, data.get("symbol"), data.get("color"), image, data.get("reset") is True, data.get("tint"))
         except (ValueError, binascii.Error, OSError) as e:
             why = str(e) if type(e) is ValueError else "이미지를 저장하지 못했어요"
             return self.reply(400, {"ok": False, "why": why})

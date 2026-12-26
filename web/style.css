@@ -70,6 +70,8 @@ code.ko{font:inherit;font-size:14.500px}
 .job .b{width:100%;max-width:100%;border-radius:22px;display:grid;gap:4px}.jt{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.jt b{font-weight:700;font-size:16px;letter-spacing:-.01em}.jt small{font-size:13px;color:#50535b;white-space:nowrap;font-variant-numeric:tabular-nums}.jo{justify-self:start;margin:4px 0 0 -10px;padding:5px 10px;border-radius:14px;font-size:14px;font-weight:600;color:#50535b}.jo:hover{background:var(--soft);color:var(--ink)}
 /* 색 짝과 로고 크기 */
 .c0{--t:var(--t0);--f:var(--f0)}.c1{--t:var(--t1);--f:var(--f1)}.c2{--t:var(--t2);--f:var(--f2)}.c3{--t:var(--t3);--f:var(--f3)}.c4{--t:var(--t4);--f:var(--f4)}.c5{--t:var(--t5);--f:var(--f5)}.c6{--t:var(--t6);--f:var(--f6)}.c7{--t:var(--t7);--f:var(--f7)}.ct{--t:var(--ink);--f:#fff}
+/* 내 이미지: 색은 app.js가 이미지마다 규칙 하나로 넣는다 */
+.off .im{--t:#6c6f77;--f:#fff}.live .chat.im{background:color-mix(in srgb,color-mix(in srgb,var(--f) 20%,var(--t)) 14%,#fff)}.pf.im>i,.grp u.im{background:none!important}
 .s32{--s:32px}.s34{--s:34px}.s36{--s:36px}.s42{--s:42px}.s48{--s:48px}.s56{--s:56px}.s84{--s:84px}
 .grp.n3 u,.grp.n4 u{width:38%;height:38%}.grp:is(.n3,.n4) u:nth-child(1){left:9%;top:9%}.grp:is(.n3,.n4) u:nth-child(2){right:9%;top:9%}.grp:is(.n3,.n4) u:nth-child(3){left:9%;bottom:9%}.grp.n4 u:nth-child(4){right:9%;bottom:9%}
 code{white-space:pre-wrap;max-height:260px;overflow:auto}

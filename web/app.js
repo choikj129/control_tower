@@ -74,7 +74,7 @@ const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("
 const unsure = x => !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
 const dim = x => isGroup(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
 const look = p => S.logos[p] || { s: 0, c: 0, img: "" };
-const tint = p => "c" + look(p).c;
+const tint = p => look(p).tint ? "im " + tinted(look(p).tint) : "c" + look(p).c;
 const kindName = x => isClosed(x) ? "닫힌 세션에 남은 질문" : x.name;
 const sessionName = x => x.kind === "decision" ? "결정 문서" : x.session || "이름 없는 세션";
 
@@ -84,6 +84,59 @@ function span(seconds) {
 }
 const ago = seconds => seconds < 60 ? "방금" : span(seconds) + " 전";
 const clock = d => `${d.getHours()}시 ${d.getMinutes()}분`;
+
+// --- 내 이미지의 색 --------------------------------------------------------------
+const sheet = new CSSStyleSheet(), tints = new Map(), asked = new Set();
+document.adoptedStyleSheets = [sheet];
+/** "바탕색/글자색"을 쓰는 클래스. 보안 설정이 style 속성을 막아 규칙으로 넣는다. */
+function tinted(pair) {
+  if (!tints.has(pair)) {
+    const [t, f] = pair.split("/"), name = "im" + tints.size;
+    sheet.insertRule(`.${name}{--t:${t};--f:${f}}`);
+    tints.set(pair, name);
+  }
+  return tints.get(pair);
+}
+const hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
+function light(c) {
+  const [r, g, b] = c.map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+const contrast = (a, b) => (Math.max(light(a), light(b)) + .05) / (Math.min(light(a), light(b)) + .05);
+/** 이미지에서 바탕색과 글자색을 뽑는다. 규칙은 docs/design/data-and-rules.md 10절. px는 RGBA 값 */
+function pairOf(px) {
+  const boxes = new Map(), groups = [];
+  let n = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 128) continue;
+    const key = (px[i] >> 4) << 8 | (px[i + 1] >> 4) << 4 | px[i + 2] >> 4, b = boxes.get(key) || [0, 0, 0, 0];
+    b[0] += px[i]; b[1] += px[i + 1]; b[2] += px[i + 2]; b[3]++; n++;
+    boxes.set(key, b);
+  }
+  for (const [r, g, b, k] of [...boxes.values()].sort((x, y) => y[3] - x[3])) {
+    const c = [r / k, g / k, b / k].map(Math.round), near = groups.find(q => Math.hypot(...q.c.map((v, i) => v - c[i])) < 48);
+    if (near) near.n += k; else groups.push({ c, n: k });
+  }
+  const clear = 1 - n / (px.length / 4) > .25, vivid = c => (Math.max(...c) - Math.min(...c)) / 255;
+  const wide = groups.filter(q => q.n >= n * .03), colored = wide.filter(q => Math.min(...q.c) < 238);
+  const t = colored.sort((a, b) => b.n * (.35 + vivid(b.c)) - a.n * (.35 + vivid(a.c)))[0]?.c || [233, 234, 237];
+  const own = !clear && wide.filter(q => contrast(q.c, t) >= 4.5).sort((a, b) => b.n - a.n)[0]?.c;
+  const f = own || [[255, 255, 255], t.map(v => Math.round(v * .16)), [0, 0, 0]].find(c => contrast(c, t) >= 4.5) || [0, 0, 0];
+  return { pair: hex(t) + "/" + hex(f), back: clear && hex(f) };
+}
+const pixels = canvas => canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+/** 색을 뽑기 전에 넣은 이미지는 한 번 뽑아 저장한다. */
+async function fillTints() {
+  for (const [project, l] of Object.entries(S.logos)) {
+    if (!l.img || l.tint !== null || asked.has(l.img)) continue;
+    asked.add(l.img);
+    try {
+      const from = await createImageBitmap(await (await fetch("/logo/" + l.img)).blob()), to = h("canvas", { width: 256, height: 256 });
+      to.getContext("2d").drawImage(from, 0, 0, 256, 256);
+      await post("/logo", { project, tint: pairOf(pixels(to)).pair });
+    } catch { /* 고른 색 짝을 그대로 쓴다 */ }
+  }
+}
 
 // --- 로고 --------------------------------------------------------------------
 const art = p => look(p).img ? h("img", { src: "/logo/" + look(p).img, alt: "" }) : logo(look(p).s);
@@ -209,7 +262,7 @@ function pickerBox(p) {
   return h("div", { class: "pick", role: "dialog", "aria-label": `${p} 로고 바꾸기` },
     h("div", { class: "ph" }, h("b", null, "로고 바꾸기"), button("shut", "0", { "aria-label": "닫기" }, icon("close"))),
     h("div", { class: "syms" }, SYMBOLS.map((n, k) => button("sym", k, { "aria-label": n, title: n, "aria-pressed": String(!l.img && l.s === k) }, logo(k)))),
-    h("div", { class: "cols" }, COLORS.map((n, k) => button("col", k, { class: "c" + k, "aria-label": n, title: n, "aria-pressed": String(l.c === k) }))),
+    h("div", { class: "cols" }, COLORS.map((n, k) => button("col", k, { class: "c" + k, "aria-label": n, title: n, "aria-pressed": String(!l.tint && l.c === k) }))),
     h("div", { class: "pb" }, button("img", "0", null, "내 이미지 쓰기"), button("auto", "0", null, "처음으로")));
 }
 function groupChat(x) {
@@ -396,6 +449,7 @@ async function read() {
     if (!r.ok) throw new Error(r.status);
     take(await r.json());
     fails = 0;
+    fillTints();
   } catch {
     fails++;
   }
@@ -458,16 +512,24 @@ async function image() {
   const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp" }), project = chosen().project;
   input.onchange = async () => {
     if (!input.files[0]) return;
-    let data;
+    let data, tint;
     try {
       const from = await createImageBitmap(input.files[0]), size = Math.min(from.width, from.height);
       const to = h("canvas", { width: 256, height: 256 });
-      to.getContext("2d").drawImage(from, (from.width - size) / 2, (from.height - size) / 2, size, size, 0, 0, 256, 256);
+      const g = to.getContext("2d");
+      g.drawImage(from, (from.width - size) / 2, (from.height - size) / 2, size, size, 0, 0, 256, 256);
+      const { pair, back } = pairOf(pixels(to));
+      tint = pair;
+      if (back) {
+        g.globalCompositeOperation = "destination-over";       // 투명한 자리 뒤에 칠한다
+        g.fillStyle = back;
+        g.fillRect(0, 0, 256, 256);
+      }
       data = to.toDataURL("image/png").split(",")[1];
     } catch {
       return toast("이 이미지는 읽지 못했어요. PNG, JPEG, WebP 이미지를 골라 주세요.");
     }
-    change("/logo", { project, image: data });
+    change("/logo", { project, image: data, tint });
   };
   input.click();
 }

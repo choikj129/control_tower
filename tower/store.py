@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS item (
 CREATE TABLE IF NOT EXISTS event (at REAL, session_id TEXT, name TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS source (name TEXT PRIMARY KEY, ok_at REAL, fail_at REAL, why TEXT);
 CREATE TABLE IF NOT EXISTS logo (
-  project TEXT PRIMARY KEY, auto_symbol INTEGER, auto_color INTEGER, symbol INTEGER, color INTEGER, image TEXT);
+  project TEXT PRIMARY KEY, auto_symbol INTEGER, auto_color INTEGER, symbol INTEGER, color INTEGER, image TEXT, tint TEXT);
 """
 SESSION = ["id", "name", "cwd", "project", "state", "last_prompt", "step", "transcript_path", "turn_started_at", "moved_at",
            "checked_at"]
@@ -43,6 +43,8 @@ class Store:
         self.db = sqlite3.connect(self.folder / "tower.db", check_same_thread=False, timeout=0.2)   # 잠겨 있으면 기다리지 않고 다음에 다시 적는다
         self.db.row_factory = sqlite3.Row
         self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;" + SCHEMA)
+        if "tint" not in [r["name"] for r in self.db.execute("PRAGMA table_info(logo)")]:
+            self.db.execute("ALTER TABLE logo ADD COLUMN tint TEXT")       # 전에 만든 자료
 
     def close(self):
         with self.lock:
@@ -93,31 +95,37 @@ class Store:
                 used = [tuple(x) for x in self.db.execute("SELECT symbol, color FROM logo")]
                 s, c = pick(used)
                 try:
-                    self.db.execute("INSERT INTO logo VALUES (?,?,?,?,?,'')", (project, s, c, s, c))
+                    self.db.execute("INSERT INTO logo VALUES (?,?,?,?,?,'','')", (project, s, c, s, c))
                 except sqlite3.OperationalError:
                     pass                         # 지금은 못 적어도 화면은 보여 준다
-                return {"s": s, "c": c, "img": ""}
+                return {"s": s, "c": c, "img": "", "tint": ""}
             image = r["image"] if r["image"] and (self.logos / r["image"]).is_file() else ""
-            return {"s": r["symbol"], "c": r["color"], "img": image}
+            return {"s": r["symbol"], "c": r["color"], "img": image, "tint": r["tint"] if image else ""}
 
-    def set_logo(self, project, symbol=None, color=None, image=None, reset=False):
-        """image는 PNG 바이트다. 심볼을 고르면 이미지는 쓰지 않는다."""
+    def set_logo(self, project, symbol=None, color=None, image=None, reset=False, tint=None):
+        """image는 PNG 바이트다. 심볼을 고르면 이미지는 쓰지 않는다.
+        tint는 화면이 이미지에서 뽑은 "바탕색/글자색"이다. 비었으면 고른 색 짝을 쓰고, None이면 아직 뽑지 않은 것이다."""
+        if tint is not None and not (isinstance(tint, str) and TINT.match(tint)):
+            raise ValueError("고를 수 없는 색")
         self.logo_of(project)
         with self.lock, self.db:
             r = self.db.execute("SELECT * FROM logo WHERE project=?", (project,)).fetchone()
-            new = {"symbol": r["symbol"], "color": r["color"], "image": r["image"]}
+            new = {"symbol": r["symbol"], "color": r["color"], "image": r["image"], "tint": r["tint"]}
             if reset:
-                new = {"symbol": r["auto_symbol"], "color": r["auto_color"], "image": ""}
+                new = {"symbol": r["auto_symbol"], "color": r["auto_color"], "image": "", "tint": ""}
             if symbol is not None:
-                new.update(symbol=_between(symbol, SYMBOLS), image="")
+                new.update(symbol=_between(symbol, SYMBOLS), image="", tint="")
             if color is not None:
-                new["color"] = _between(color, COLORS)
+                new.update(color=_between(color, COLORS), tint="")
             if image is not None:
                 check_png(image)
                 new["image"] = secrets.token_hex(12) + ".png"
                 (self.logos / new["image"]).write_bytes(image)
-            self.db.execute("UPDATE logo SET symbol=?, color=?, image=? WHERE project=?",
-                            (new["symbol"], new["color"], new["image"], project))
+                new["tint"] = tint
+            elif tint and new["image"] and new["tint"] is None:
+                new["tint"] = tint
+            self.db.execute("UPDATE logo SET symbol=?, color=?, image=?, tint=? WHERE project=?",
+                            (new["symbol"], new["color"], new["image"], new["tint"], project))
             if r["image"] and r["image"] != new["image"]:
                 (self.logos / r["image"]).unlink(missing_ok=True)
 
@@ -160,3 +168,4 @@ def check_png(data):
 
 
 LOGO_NAME = re.compile(r"^[0-9a-f]{24}\.png$")
+TINT = re.compile(r"^#[0-9a-f]{6}/#[0-9a-f]{6}\Z")
