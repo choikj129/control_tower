@@ -66,6 +66,7 @@ code.ko{font:inherit;font-size:14.500px}
 /* 최근 작업 */
 .tabs{display:flex;gap:2px;margin:16px 6px 0;padding:4px;border-radius:24px;background:var(--soft)}.tabs button{flex:auto;display:flex;justify-content:center;align-items:center;gap:6px;white-space:nowrap;padding:8px;border-radius:20px;font-weight:600;font-size:14px;color:#50535b}.tabs button:hover{color:var(--ink)}.tabs button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #17181c24}.tabs .n{margin:0;background:var(--ink);color:#fff}.tabs+h1{padding-top:16px}
 .l1 b{overflow:hidden;text-overflow:ellipsis}.l1 small:empty{display:none}
+.log:has(.job){display:flex;flex-direction:column}.log:has(.job)>.in{width:100%;margin-top:auto}
 .pv.two{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.4;margin-top:1px}
 .job .b{width:100%;max-width:100%;border-radius:22px;display:grid;gap:4px}.jt{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.jt b{font-weight:700;font-size:16px;letter-spacing:-.01em}.jt small{font-size:13px;color:#50535b;white-space:nowrap;font-variant-numeric:tabular-nums}.jo{justify-self:start;margin:4px 0 0 -10px;padding:5px 10px;border-radius:14px;font-size:14px;font-weight:600;color:#50535b}.jo:hover{background:var(--soft);color:var(--ink)}
 /* 색 짝과 로고 크기 */

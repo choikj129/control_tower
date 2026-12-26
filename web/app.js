@@ -288,18 +288,19 @@ function head(x) {
     h("div", null, h("h2", null, x.title || x.project), h("p", null, isRoutine(x) ? `${x.when ? x.when + ", " : ""}최근 7일에 ${x.jobs.length}번` : isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
     tools);
 }
-/** 날짜마다 나누고, 세션마다 말풍선 하나에 마지막에 한 일을 보인다. */
+/** 날짜마다 나누고, 세션마다 말풍선 하나에 마지막에 한 일을 보인다. 채팅 앱처럼 최신이 맨 아래다. */
 const midnight = t => new Date(t * 1000).setHours(0, 0, 0, 0);
 function dayName(t) {
   const n = Math.round((midnight(now()) - midnight(t)) / 864e5), d = new Date(t * 1000);
   return n < 1 ? "오늘" : n === 1 ? "어제" : `${d.getMonth() + 1}월 ${d.getDate()}일 ${"일월화수목금토"[d.getDay()]}요일`;
 }
 function jobs(x) {
-  return x.jobs.map((j, k) => [(k === 0 || dayName(j.at) !== dayName(x.jobs[k - 1].at)) && pill(dayName(j.at)),
+  const day = j => j && dayName(j.moved);
+  return x.jobs.map((j, k) => [day(j) !== day(x.jobs[k + 1]) && pill(day(j)),
     h("div", { class: "msg job" }, h("div", { class: "b" },
       h("p", { class: "jt" }, h("b", null, isRoutine(x) ? clock(new Date(j.at * 1000)) : j.session || "이름 없는 세션"),
         h("small", null, j.working && !off() && !S.unsure ? "일하는 중" : !isRoutine(x) && clock(new Date(j.at * 1000)))),
-      h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")))]);
+      h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")))]).reverse();
 }
 function body(x) {
   if (isRecent(x)) return jobs(x);
@@ -391,10 +392,11 @@ function draw() {
     const mineNow = a && [a.st, a.msg, a.retry, a.q.map(q => [q.own, [...q.on]])];
     const quiet = c && isWork(c) ? { ...c, moved: Math.floor(c.moved / 60) } : c;
     part("chat", [common, quiet, c === hold, c && opened.has(c.key), picker, sending, mineNow, !c && [...new Set(S.works.map(w => w.project))]], () => chat(c), el => {
-      const old = $(".chat"), same = draw.key === c?.key, top = $(".log")?.scrollTop || 0;
+      const old = $(".chat"), same = draw.key === c?.key, log = $(".log"), top = log?.scrollTop || 0;
+      const end = c && isRecent(c) && (!same || !log || log.scrollHeight - top - log.clientHeight < 40);      // 처음 열었거나 맨 아래를 보고 있었다
       if (enter) el.classList.add("enter");
       if (old) old.replaceWith(el); else main.append(el);
-      if (same && $(".log")) $(".log").scrollTop = RESULT[c && status(c)] ? 1e6 : top;
+      if ((same || end) && $(".log")) $(".log").scrollTop = end || RESULT[c && status(c)] ? 1e6 : top;
       draw.key = c?.key;
     });
   }
