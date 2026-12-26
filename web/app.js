@@ -298,9 +298,9 @@ function jobs(x) {
   const day = j => j && dayName(j.moved);
   return x.jobs.map((j, k) => [day(j) !== day(x.jobs[k + 1]) && pill(day(j)),
     h("div", { class: "msg job" }, h("div", { class: "b" },
-      h("p", { class: "jt" }, h("b", null, isRoutine(x) ? clock(new Date(j.at * 1000)) : j.session || "이름 없는 세션"),
-        h("small", null, j.working && !off() && !S.unsure ? "일하는 중" : !isRoutine(x) && clock(new Date(j.at * 1000)))),
-      h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")))]).reverse();
+      !isRoutine(x) && h("p", { class: "jt" }, j.session || "이름 없는 세션"),
+      h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")),
+      h("small", { class: "at" }, j.working && !off() && !S.unsure ? "일하는 중" : clock(new Date(j.at * 1000))))]).reverse();
 }
 function body(x) {
   if (isRecent(x)) return jobs(x);

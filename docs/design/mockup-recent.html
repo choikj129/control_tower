@@ -70,7 +70,7 @@ code.ko{font:inherit;font-size:14.500px}
 .l1 b{overflow:hidden;text-overflow:ellipsis}.l1 small:empty{display:none}
 .log:has(.job){display:flex;flex-direction:column}.log:has(.job)>.in{width:100%;margin-top:auto}
 .pv.two{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.4;margin-top:1px}
-.job .b{width:100%;max-width:100%;border-radius:22px;display:grid;gap:4px}.jt{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.jt b{font-weight:700;font-size:16px;letter-spacing:-.01em}.jt small{font-size:13px;color:#50535b;white-space:nowrap;font-variant-numeric:tabular-nums}.jo{justify-self:start;margin:4px 0 0 -10px;padding:5px 10px;border-radius:14px;font-size:14px;font-weight:600;color:#50535b}.jo:hover{background:var(--soft);color:var(--ink)}
+.live .job{gap:7px}.job .b{min-width:0;max-width:100%;display:grid;gap:4px}.jt{font-weight:700;font-size:16px;letter-spacing:-.01em}.at{flex:none;padding-bottom:3px;font-size:12.500px;color:#50535b;white-space:nowrap;font-variant-numeric:tabular-nums}.jo{justify-self:start;margin:4px 0 0 -10px;padding:5px 10px;border-radius:14px;font-size:14px;font-weight:600;color:#50535b}.jo:hover{background:var(--soft);color:var(--ink)}
 /* 색 짝과 로고 크기 */
 .c0{--t:var(--t0);--f:var(--f0)}.c1{--t:var(--t1);--f:var(--f1)}.c2{--t:var(--t2);--f:var(--f2)}.c3{--t:var(--t3);--f:var(--f3)}.c4{--t:var(--t4);--f:var(--f4)}.c5{--t:var(--t5);--f:var(--f5)}.c6{--t:var(--t6);--f:var(--f6)}.c7{--t:var(--t7);--f:var(--f7)}.ct{--t:var(--ink);--f:#fff}
 .s32{--s:32px}.s34{--s:34px}.s36{--s:36px}.s42{--s:42px}.s48{--s:48px}.s56{--s:56px}.s84{--s:84px}
@@ -345,9 +345,9 @@ function jobs(x) {
   const day = j => j && dayName(j.moved);
   return x.jobs.map((j, k) => [day(j) !== day(x.jobs[k + 1]) && pill(day(j)),
     h("div", { class: "msg job" }, h("div", { class: "b" },
-      h("p", { class: "jt" }, h("b", null, isRoutine(x) ? clock(new Date(j.at * 1000)) : j.session || "이름 없는 세션"),
-        h("small", null, j.working && !off() && !S.unsure ? "일하는 중" : !isRoutine(x) && clock(new Date(j.at * 1000)))),
-      h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")))]).reverse();
+      !isRoutine(x) && h("p", { class: "jt" }, j.session || "이름 없는 세션"),
+      h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")),
+      h("small", { class: "at" }, j.working && !off() && !S.unsure ? "일하는 중" : clock(new Date(j.at * 1000))))]).reverse();
 }
 function body(x) {
   if (isRecent(x)) return jobs(x);
