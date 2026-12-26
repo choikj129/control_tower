@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import answer, notify, recent, watch
-from .rules import DAY, KIND_NAME, WHY_DOC, WHY_KIND, WHY_LONG, WHY_RESTART, WHY_UNREAD, Board, digest, why_only
+from .rules import DAY, KIND_NAME, REST, WHY_DOC, WHY_KIND, WHY_LONG, WHY_RESTART, WHY_UNREAD, Board, digest, why_only
 from .store import Store
 from .text import clean
 
@@ -17,6 +17,8 @@ BASE = Path(__file__).resolve().parent.parent
 PORT = 8780
 HOLD = 55 * 60                                   # 훅의 제한 시간(60분)보다 먼저 끝낸다
 CONFIRM = 10
+WAKE = 4 * 3600 - 5 * 60                         # 쉬는 세션을 깨우는 훅의 제한 시간(4시간)보다 먼저 끝낸다
+SETTLE = 5                                       # 차례가 끝난 신호와 깨우는 훅은 어느 쪽이 먼저 올지 모른다
 log = logging.getLogger("tower")
 
 
@@ -36,6 +38,7 @@ class App:
         self.entry_map = {}
         self.transcripts, self.old_jobs = transcripts, {}
         self.held = {}                           # 항목 -> 답을 기다리는 훅의 연결
+        self.wakes = {}                          # 세션 -> 아직 항목을 찾지 못한, 깨우려고 기다리는 연결
         self.docs_read = False
         self.notify_try = {"at": 0, "times": 0}
         self.notify_failed = self.save_failed = False
@@ -64,7 +67,9 @@ class App:
     def close(self):
         self.stop.set()
         with self.lock:
-            waiting = list(self.held.values())
+            waiting = [*self.held.values(), *self.wakes.values()]
+            for w in self.wakes.values():
+                w.free()
             for key in list(self.held):
                 self._let_go(key, WHY_RESTART)
         for w in waiting:                        # 빈 응답이 나갈 때까지 잠깐 기다린다
@@ -95,6 +100,29 @@ class App:
             return None
         self.put(None, hold)                     # 앞서 온 신호를 모두 처리한 다음에 붙잡는다
         return hold
+
+    def wait(self, raw):
+        """차례를 끝낸 세션을 깨우려고 기다리는 훅. 남긴 질문이 없으면 몇 초 안에 빈 응답으로 놓아준다."""
+        try:
+            ev = json.loads(raw)
+            sid = ev["session_id"]
+            if self.stop.is_set() or ev.get("hook_event_name") != "Stop" or not isinstance(sid, str) \
+                    or self.read_entries().get(sid, {}).get("entrypoint") != "claude-desktop":
+                return None
+        except Exception as e:
+            log.warning("붙잡지 않은 깨우기: %s", type(e).__name__)
+            return None
+        now = time.monotonic()
+        wake = answer.Wake(sid, now, now + WAKE)
+        with self.lock:
+            if self.stop.is_set():
+                return None
+            if old := self.wakes.pop(sid, None):
+                old.free()
+            self.wakes[sid] = wake
+            self._settle()
+            self._save()
+        return wake
 
     def _signals(self):
         while True:
@@ -163,7 +191,7 @@ class App:
         with self.lock:
             try:
                 self.entry_map = found
-                self.board.alive = {w.sid for w in self.held.values()}
+                self.board.alive = {w.sid for w in self.held.values() if not isinstance(w, answer.Wake)}
                 self.board.agents(rows, asked, self.clock(), found)
                 for s in self.board.sessions.values():
                     if s["state"] == "working":
@@ -276,6 +304,10 @@ class App:
     def _item(self, i):
         s = self.board.sessions.get(i["session_id"]) or {}
         host = s.get("host_id") or ""
+        where, why = i["answer_in"], i["answer_why"]
+        if i["kind"] in REST and i["state"] == "waiting" and where != "web":   # 깨울 수 없으면 붙여 넣을 답을 복사해 준다
+            only = rest_only(i) or self.board.risky_doc(i) or (why if why not in ("", WHY_KIND, WHY_LONG) else "")
+            where, why = ("app", only) if only else ("copy", "")
         notes = []
         if self.board.in_doc(i):
             notes.append("결정 문서에도 있어요")
@@ -286,7 +318,7 @@ class App:
                 "session": s.get("name", ""), "cwd": s.get("cwd", ""), "title": i["title"], "code": i["detail"].get("code", ""),
                 "background": i["detail"].get("background", ""), "notes": notes, "since": i["since"], "urgent": bool(i["urgent"]),
                 "questions": i["questions"] or [{"question": i["title"], "header": "", "multi": False, "options": []}],
-                "answer_in": i["answer_in"], "why": i["answer_why"], "answer_state": i["answer_state"], "state": i["state"],
+                "answer_in": where, "why": why, "answer_state": i["answer_state"], "state": i["state"],
                 "gone_at": i["gone_at"], "doc_path": i["doc_path"], "doc_no": i["doc_no"], "hash": view_hash(i),
                 "link": recent.link(host)}
 
@@ -338,7 +370,7 @@ class App:
             if i["kind"] == "decision":
                 return self._save_doc(i, given[0])
             hold = self.held.get(i["key"])
-            if hold and (why := self._risk(i)):
+            if hold and (why := (rest_only(i) if i["kind"] in REST else "") or self._risk(i)):
                 self._let_go(i["key"], why)
                 self._save()
                 return {"state": "app", "why": why}
@@ -395,6 +427,22 @@ class App:
 
     def _settle(self):
         """풀린 질문의 연결을 끝낸다. 결정 문서의 앱에서만 승인할 일을 묻는 것일 수 있으면 놓는다."""
+        for sid, wake in list(self.wakes.items()):
+            i = next((x for x in self.board.items.values() if x["session_id"] == sid and x["kind"] in REST
+                      and x["state"] == "waiting" and not x["answer_state"]), None)
+            if wake.done.is_set() or (not i and time.monotonic() - wake.born > SETTLE):
+                self.wakes.pop(sid).free()
+            elif i:
+                del self.wakes[sid]
+                if why := rest_only(i) or self._risk(i):
+                    self.board._set(i, answer_in="app", answer_why=why)
+                    wake.free()
+                    continue
+                if old := self.held.pop(i["key"], None):
+                    old.free()
+                wake.key = i["key"]
+                self.held[wake.key] = wake
+                self.board._set(i, answer_in="web", answer_why="")
         for key in list(self.held):
             i = self.board.items.get(key)
             if not i or i["state"] != "waiting":
@@ -421,7 +469,7 @@ class App:
                 self._save()
 
     def _send(self, item, hold, given):
-        body, said = answer.to_hook(hold, given)
+        body, said = hold.reply(item, given)
         del self.held[item["key"]]
         self.board._set(item, answer_state="sent", sent_digest=digest(said), sent_at=self.clock(), sent_by=hold)
         self._save()
@@ -452,6 +500,12 @@ class App:
         self.docs.forget(item["doc_path"])
         self.look_docs()
         return {"state": "saved"}
+
+
+def rest_only(item):
+    """차례를 끝내면서 물은 것에 앱에서만 승인할 일이 있으면 그 이유. 함께 남긴 요약까지 본다."""
+    return why_only(item["detail"].get("background", ""), *(x for q in item["questions"] or [] for x in (
+        q["question"], *(o["label"] for o in q["options"]))))
 
 
 def view_hash(item):

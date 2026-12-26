@@ -10,6 +10,7 @@ NOW_KINDS = {"permission": 1, "question": 1, "unknown": 1, "closing": 2, "propos
 KIND_NAME = {"permission": "권한 요청", "question": "선택 질문", "unknown": "알 수 없는 기다림", "closing": "멈추고 남긴 질문", "proposal": "마무리 질문",
              "decision": "작업을 막는 결정", "failure": "실패로 멈춤"}
 LEFTOVER = ("question", "closing", "proposal", "failure")     # 세션이 닫혀도 남기는 것
+REST = ("closing", "proposal")                   # 차례를 끝내면서 물은 것. 답하려면 쉬는 세션을 깨운다
 DAY = 86400
 NOTIFY_AFTER = 120
 WHY_RESTART = "관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요"
@@ -65,8 +66,8 @@ class Board:
             self.sessions[s["id"]] = {**self._blank(s["id"]), **s}
         for i in items:
             self.items[i["key"]] = i
-            if i["state"] == "waiting" and i["kind"] == "question":
-                self._set(i, answer_in="app", answer_why=WHY_RESTART)
+            if i["state"] == "waiting" and i["kind"] in ("question", *REST):
+                self._set(i, answer_in="app", answer_why=WHY_RESTART if i["kind"] == "question" else WHY_KIND)
                 if i.get("answer_state") == "sent":
                     self._set(i, answer_state="failed")
             if i["state"] == "waiting" and i["kind"] != "decision":
@@ -168,6 +169,11 @@ class Board:
     def _prompt(self, s, ev, now):
         said = T.human_prompt(ev.get("prompt"))
         s["wrap"] = None
+        if not said and T.WEB_ANSWER in str(ev.get("prompt")):         # 웹의 답으로 깨어났다
+            for i in self._of(s["id"], *REST):
+                if i["answer_state"] in ("sent", "failed"):
+                    self._set(i, answer_state="received")
+                    self._gone(i, now, "answered", "web")
         task = T.scheduled(ev.get("prompt"))
         if task:
             s["task"], s["ran_at"] = task, now
@@ -497,9 +503,13 @@ class Board:
             if host["kind"] not in ("question", "closing", "proposal") or host["state"] != "waiting":
                 continue
             turn = (self.sessions.get(host["session_id"]) or {}).get("turn_started_at")
-            new = [d for d in self.items.values() if d["kind"] == "decision" and d["state"] == "waiting"
-                   and d.get("by") == host["session_id"] and d.get("by_turn") == turn
-                   and d["merged_into"] in ("", host["key"])]
+            open_ = [d for d in self.items.values() if d["kind"] == "decision" and d["state"] == "waiting"
+                     and d["merged_into"] in ("", host["key"])]
+            for d in open_:                      # 편집 도구가 아닌 길로 쓴 문서는 누가 올렸는지 모른다. 질문 글이 비슷할 때만 합친다
+                if not d.get("by") and d["project"] == host["project"] and d.get("found_at", 0) >= (turn or host["since"]) \
+                        and any(alike(d["title"], q["question"]) for q in host["questions"]):
+                    self._set(d, merged_into=host["key"])
+            new = [d for d in open_ if d.get("by") == host["session_id"] and d.get("by_turn") == turn]
             if not new:
                 continue
             same = len(new) == len(host["questions"])
@@ -600,6 +610,12 @@ class Board:
         for k in sessions:
             del self.sessions[k]
         return items, sessions
+
+
+def alike(title, question):
+    """같은 것을 묻는 글인가. 제목의 낱말이 질문에 거의 다 있는지 본다. 어미가 달라도 되게 앞 두 글자만 견준다."""
+    a, b = ({w[:2].lower() for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", x)} for x in (title, question))
+    return len(a & b) >= 3 and len(a & b) >= 0.7 * len(a)
 
 
 def why_only(*texts):

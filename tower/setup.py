@@ -5,14 +5,17 @@ import json
 import os
 import secrets
 import shutil
+import sys
 import time
 from pathlib import Path
 
 from .app import PORT
 
 FILES = Path(__file__).resolve().parent / "files"
+WAITER = Path(__file__).resolve().parent / "waiter.py"
 URLS = {f"http://127.0.0.1:{PORT}/hook", f"http://127.0.0.1:{PORT}/hook/ask"}
 AFTER = "## 사용자 검토 사항"
+RULES = (("ask-rule.md", AFTER), ("web-answer-rule.md", "## 결정을 물을 때"))      # 더할 글과 그 앞에 올 절
 
 
 class Problem(Exception):
@@ -23,11 +26,13 @@ def hooks(token):
     def one(path, timeout):
         return {"type": "http", "url": f"http://127.0.0.1:{PORT}{path}", "timeout": timeout, "headers": {"X-Tower-Token": token}}
     h, w = [one("/hook", 2)], [one("/hook/ask", 3600)]
+    wake = {"type": "command", "command": sys.executable, "args": [str(WAITER)], "asyncRewake": True, "timeout": 4 * 3600}
     return {
         "PermissionRequest": [{"hooks": h}, {"matcher": "AskUserQuestion", "hooks": w}],
         "PostToolUse": [{"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": h},
                         {"matcher": "mcp__ccd_turn__(wrap_up|update_plan)", "hooks": h}],
-        **{e: [{"hooks": h}] for e in ("UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd")}}
+        **{e: [{"hooks": h}] for e in ("UserPromptSubmit", "StopFailure", "Interrupt", "SessionEnd")},
+        "Stop": [{"hooks": h}, {"hooks": [wake]}]}
 
 
 def without(settings):
@@ -37,7 +42,7 @@ def without(settings):
     for event in list(events):
         kept = []
         for entry in events[event]:
-            mine = [x for x in entry.get("hooks", []) if x.get("url") in URLS]
+            mine = [x for x in entry.get("hooks", []) if x.get("url") in URLS or str(WAITER) in (x.get("args") or [])]
             if mine:
                 entry = {**entry, "hooks": [x for x in entry["hooks"] if x not in mine]}
             if not mine or entry["hooks"]:
@@ -64,11 +69,11 @@ def added(settings, token):
     return out
 
 
-def rule_added(text, rule):
+def rule_added(text, rule, after=AFTER):
     if rule in text:
         return text
     lines = text.split("\n")
-    at = next((n for n, x in enumerate(lines) if x.startswith(AFTER)), None)
+    at = next((n for n, x in enumerate(lines) if x.startswith(after)), None)
     if at is None:
         return text.rstrip("\n") + "\n\n" + rule + "\n"
     end = next((n for n in range(at + 1, len(lines)) if lines[n].startswith("## ")), len(lines))
@@ -101,7 +106,7 @@ def write(path, text, newline):
 def run(what, token, home=None, ask=input, say=print):
     home = Path(home or Path.home() / ".claude")
     settings_path, claude_path, skill_path = home / "settings.json", home / "CLAUDE.md", home / "skills" / "kickoff" / "SKILL.md"
-    rule, skill = ((FILES / n).read_text(encoding="utf-8").strip("\n") for n in ("ask-rule.md", "kickoff.md"))
+    skill, *rules = ((FILES / n).read_text(encoding="utf-8").strip("\n") for n in ("kickoff.md", *(r[0] for r in RULES)))
     old_text, nl = read(settings_path)
     old_rule, rule_nl = read(claude_path)
     old_skill, _ = read(skill_path)
@@ -115,16 +120,18 @@ def run(what, token, home=None, ask=input, say=print):
     skill_mine = not old_skill or old_skill.strip("\n") == skill
     install = what == "install"
     new = added(old, token) if install else without(old)
-    new_rule = rule_added(old_rule, rule) if install else rule_removed(old_rule, rule)
+    new_rule = old_rule
+    for rule, (_, after) in zip(rules, RULES):
+        new_rule = rule_added(new_rule, rule, after) if install else rule_removed(new_rule, rule)
     if install:
         say(f"{settings_path}\n  아래 훅을 맨 뒤에 더해요. 토큰은 가렸어요.")
         say(json.dumps(hooks("(가림)"), ensure_ascii=False, indent=2))
-        say(f"{claude_path}\n  '{AFTER[3:]}' 절 뒤에 더해요.\n{rule}")
+        say(f"{claude_path}\n  '{AFTER[3:]}' 절 뒤에 더해요. 이미 있는 글은 그대로 둬요.\n" + "\n\n".join(rules))
         say(f"{skill_path}\n{skill}")
     else:
-        say("관제탑이 더한 훅, 질문 창 규칙, kickoff 스킬만 지워요.")
-        if "## 결정을 물을 때" in new_rule:
-            say(f"질문 창 규칙이 고쳐져 있어 남겨 둬요. 직접 지워 주세요: {claude_path}")
+        say("관제탑이 더한 훅, 규칙 두 절, kickoff 스킬만 지워요.")
+        if any(rule.split("\n")[0] in new_rule for rule in rules):
+            say(f"더한 규칙이 고쳐져 있어 남겨 둬요. 직접 지워 주세요: {claude_path}")
     if ask("계속할까요? (y/n) ").strip().lower() != "y":
         say("아무것도 바꾸지 않았어요.")
         return 1

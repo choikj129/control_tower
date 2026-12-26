@@ -342,6 +342,27 @@ class Merge(Base):
         self.assertEqual(self.kinds(), ["question", "decision"])
 
 
+class MergeByText(Base):
+    """편집 도구가 아닌 길로 쓴 결정 문서. 누가 올렸는지 모르니 질문 글로 가린다"""
+    DOC = "C:\\project\\workout_coach\\docs\\decision.md"
+
+    def both(self, title, question, project="workout_coach"):
+        self.feed(ev("UserPromptSubmit", prompt="해 줘"))
+        self.b.doc(self.DOC, project, doc((25, title)), T0 + 1)
+        self.feed(request("AskUserQuestion", ask(question)), at=T0 + 2)
+        return self.kinds()
+
+    def test_same(self):
+        self.assertEqual(self.both("마무리 질문에 웹에서 답하면 세션에 어떻게 전할지", "마무리 질문에 웹에서 답하면 그 답을 세션에 어떻게 전할까요? 설명이 이어진다."), ["question"])
+        self.assertEqual(self.b.due(T0 + 1000), [])           # 결정 문서의 알림이 이미 나가므로 또 알리지 않는다
+
+    def test_other(self):
+        self.assertEqual(self.both("마무리 질문에 웹에서 답하면 세션에 어떻게 전할지", "마무리 질문의 말풍선은 얼마나 넓힐까요?"), ["question", "decision"])
+
+    def test_other_project(self):
+        self.assertEqual(self.both("시작 요일을 무엇으로 정할지", "시작 요일을 무엇으로 정할까요?", "a"), ["question", "decision"])
+
+
 class Notify(Base):
     def test_two_minutes(self):
         """W10"""
