@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import docs
 from .rules import ask_only, digest
-from .text import WEB_ANSWER, app_only
+from .text import app_only
 
 MAX_TEXT = 4000
 
@@ -30,21 +30,6 @@ class Hold:
         if not self.done.is_set():
             self.body = body
             self.done.set()
-
-    def reply(self, item, given):
-        return to_hook(self, given)
-
-
-class Wake(Hold):
-    """차례를 끝낸 세션을 깨우려고 기다리는 연결 하나. 응답의 글이 그대로 세션에 간다(waiter.py)."""
-
-    def __init__(self, sid, born, until):
-        self.sid, self.born, self.until, self.key, self.body = sid, born, until, "", b""
-        self.done, self.closed = threading.Event(), threading.Event()
-
-    def reply(self, item, given):
-        said = given[0] if isinstance(given[0], str) else item["questions"][0]["options"][given[0][0]]["label"]
-        return f'{WEB_ANSWER} "{item["title"]}"에 대한 답은 다음과 같음.\n{said}'.encode("utf-8"), said
 
 
 def can_hold(ev):

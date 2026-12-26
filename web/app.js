@@ -205,7 +205,7 @@ function waitList(later) {
 
 // --- 답하는 칸 -----------------------------------------------------------------
 const can = x => !off() && !isRecent(x) && !isWork(x) && !isGroup(x) && !isClosed(x) && ["web", "copy"].includes(x.answer_in);
-const copies = x => x.answer_in === "copy";         // 세션을 깨울 수 없어 붙여 넣을 답을 복사해 준다
+const copies = x => x.answer_in === "copy";         // 차례를 끝낸 세션에는 보낼 수 없어 붙여 넣을 답을 복사해 준다
 function answer(x) {
   if (!answers.has(x.key)) answers.set(x.key, { hash: x.hash, st: "", msg: "", q: x.questions.map(() => ({ on: new Set(), own: false, text: "" })) });
   return answers.get(x.key);
@@ -243,7 +243,7 @@ function mine(x, st) {
 }
 function progress(x) {
   const n = x.questions.length, l = left(x);
-  if (!l) return copies(x) ? "복사해서 앱의 세션에 붙여 넣어 주세요" : x.kind === "decision" ? "저장할 수 있어요" : n > 1 ? "모두 답했어요" : "보낼 수 있어요";
+  if (!l) return copies(x) ? "앱에 붙여 넣으면 돼요" : x.kind === "decision" ? "저장할 수 있어요" : n > 1 ? "모두 답했어요" : "보낼 수 있어요";
   return n > 1 ? (l === n ? `질문이 ${n}개 있어요` : `${n}개 중 ${n - l}개 답했어요`) : "고르거나 직접 써 주세요";
 }
 function bar(x) {
@@ -256,7 +256,7 @@ function bar(x) {
   if (isClosed(x)) return one("세션을 열면 이어서 답해요");
   if (off() && (x.kind === "question" || x.kind === "decision")) return one(x.kind === "decision" ? "지금은 문서에 직접 적어 주세요" : "지금은 앱에서만 답할 수 있어요");
   if (!can(x)) return one(x.why || "답은 앱에서 해요");
-  const a = answer(x), label = copies(x) ? "답 복사" : x.kind !== "decision" ? "답 보내기" : a.retry ? "다시 저장" : "문서에 저장";
+  const a = answer(x), label = copies(x) ? (x.link ? "답 복사하고 앱 열기" : "답 복사") : x.kind !== "decision" ? "답 보내기" : a.retry ? "다시 저장" : "문서에 저장";
   return h("footer", null, a.msg && h("p", { class: "tell", role: "status" }, a.msg), h("div", { class: "bar form" },
     h("span", { id: "prog" }, progress(x)), go("sub"), button("send", x.key, { class: "go", id: "send", disabled: left(x) > 0 || sending }, label)));
 }
@@ -495,6 +495,7 @@ async function copy(text, done) {
   try {
     await navigator.clipboard.writeText(text);
     toast(done);
+    return true;
   } catch {
     toast("복사하지 못했어요. 직접 골라 복사해 주세요: " + text);
   }
@@ -512,8 +513,10 @@ async function change(path, data) {
 async function send(x) {
   const a = answer(x);
   if (copies(x)) {
+    if (!await copy(`"${x.title}"에 대한 답: ${said(x, 0)}`, `답을 복사했어요. 앱의 "${x.session}" 세션에 붙여 넣어 주세요.`)) return;
     a.copied = true;
-    return copy(`"${x.title}"에 대한 답: ${said(x, 0)}`, "답을 복사했어요. 앱에서 세션을 열어 붙여 넣어 주세요.");
+    if (x.link) location.href = x.link;
+    return;
   }
   a.msg = "";
   sel = x.key;

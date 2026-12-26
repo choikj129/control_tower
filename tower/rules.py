@@ -10,7 +10,7 @@ NOW_KINDS = {"permission": 1, "question": 1, "unknown": 1, "closing": 2, "propos
 KIND_NAME = {"permission": "권한 요청", "question": "선택 질문", "unknown": "알 수 없는 기다림", "closing": "멈추고 남긴 질문", "proposal": "마무리 질문",
              "decision": "작업을 막는 결정", "failure": "실패로 멈춤"}
 LEFTOVER = ("question", "closing", "proposal", "failure")     # 세션이 닫혀도 남기는 것
-REST = ("closing", "proposal")                   # 차례를 끝내면서 물은 것. 답하려면 쉬는 세션을 깨운다
+REST = ("closing", "proposal")                   # 차례를 끝내면서 물은 것. 세션이 이미 쉬고 있다
 DAY = 86400
 NOTIFY_AFTER = 120
 WHY_RESTART = "관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요"
@@ -66,8 +66,8 @@ class Board:
             self.sessions[s["id"]] = {**self._blank(s["id"]), **s}
         for i in items:
             self.items[i["key"]] = i
-            if i["state"] == "waiting" and i["kind"] in ("question", *REST):
-                self._set(i, answer_in="app", answer_why=WHY_RESTART if i["kind"] == "question" else WHY_KIND)
+            if i["state"] == "waiting" and i["kind"] == "question":
+                self._set(i, answer_in="app", answer_why=WHY_RESTART)
                 if i.get("answer_state") == "sent":
                     self._set(i, answer_state="failed")
             if i["state"] == "waiting" and i["kind"] != "decision":
@@ -169,11 +169,6 @@ class Board:
     def _prompt(self, s, ev, now):
         said = T.human_prompt(ev.get("prompt"))
         s["wrap"] = None
-        if not said and T.WEB_ANSWER in str(ev.get("prompt")):         # 웹의 답으로 깨어났다
-            for i in self._of(s["id"], *REST):
-                if i["answer_state"] in ("sent", "failed"):
-                    self._set(i, answer_state="received")
-                    self._gone(i, now, "answered", "web")
         task = T.scheduled(ev.get("prompt"))
         if task:
             s["task"], s["ran_at"] = task, now

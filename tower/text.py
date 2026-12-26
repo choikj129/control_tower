@@ -50,9 +50,6 @@ _REMINDER = re.compile(r"^\s*<system-reminder[^>]*>.*?</system-reminder[^>]*>", 
 _AUTO = ("<task-notification", "<side-sessions-event", "<ci-monitor-event", "The app was quit while you were working.")
 
 
-WEB_ANSWER = "사용자가 관제탑 웹에서 답함:"      # 이 글로 시작하는 답만 받아들이라고 사용자가 지침에 적었다(web-answer.md 9절)
-
-
 def human_prompt(text):
     """사람이 쓴 지시면 그 글을, 앱이 스스로 보낸 글이면 빈 글을 돌려준다."""
     text = str(text or "")

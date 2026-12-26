@@ -5,17 +5,15 @@ import json
 import os
 import secrets
 import shutil
-import sys
 import time
 from pathlib import Path
 
 from .app import PORT
 
 FILES = Path(__file__).resolve().parent / "files"
-WAITER = Path(__file__).resolve().parent / "waiter.py"
 URLS = {f"http://127.0.0.1:{PORT}/hook", f"http://127.0.0.1:{PORT}/hook/ask"}
 AFTER = "## 사용자 검토 사항"
-RULES = (("ask-rule.md", AFTER), ("web-answer-rule.md", "## 결정을 물을 때"))      # 더할 글과 그 앞에 올 절
+RULES = (("ask-rule.md", AFTER),)                # 더할 글과 그 앞에 올 절
 
 
 class Problem(Exception):
@@ -26,13 +24,11 @@ def hooks(token):
     def one(path, timeout):
         return {"type": "http", "url": f"http://127.0.0.1:{PORT}{path}", "timeout": timeout, "headers": {"X-Tower-Token": token}}
     h, w = [one("/hook", 2)], [one("/hook/ask", 3600)]
-    wake = {"type": "command", "command": sys.executable, "args": [str(WAITER)], "asyncRewake": True, "timeout": 4 * 3600}
     return {
         "PermissionRequest": [{"hooks": h}, {"matcher": "AskUserQuestion", "hooks": w}],
         "PostToolUse": [{"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": h},
                         {"matcher": "mcp__ccd_turn__(wrap_up|update_plan)", "hooks": h}],
-        **{e: [{"hooks": h}] for e in ("UserPromptSubmit", "StopFailure", "Interrupt", "SessionEnd")},
-        "Stop": [{"hooks": h}, {"hooks": [wake]}]}
+        **{e: [{"hooks": h}] for e in ("UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd")}}
 
 
 def without(settings):
@@ -42,7 +38,7 @@ def without(settings):
     for event in list(events):
         kept = []
         for entry in events[event]:
-            mine = [x for x in entry.get("hooks", []) if x.get("url") in URLS or str(WAITER) in (x.get("args") or [])]
+            mine = [x for x in entry.get("hooks", []) if x.get("url") in URLS]
             if mine:
                 entry = {**entry, "hooks": [x for x in entry["hooks"] if x not in mine]}
             if not mine or entry["hooks"]:
@@ -129,7 +125,7 @@ def run(what, token, home=None, ask=input, say=print):
         say(f"{claude_path}\n  '{AFTER[3:]}' 절 뒤에 더해요. 이미 있는 글은 그대로 둬요.\n" + "\n\n".join(rules))
         say(f"{skill_path}\n{skill}")
     else:
-        say("관제탑이 더한 훅, 규칙 두 절, kickoff 스킬만 지워요.")
+        say("관제탑이 더한 훅, 질문 창 규칙, kickoff 스킬만 지워요.")
         if any(rule.split("\n")[0] in new_rule for rule in rules):
             say(f"더한 규칙이 고쳐져 있어 남겨 둬요. 직접 지워 주세요: {claude_path}")
     if ask("계속할까요? (y/n) ").strip().lower() != "y":

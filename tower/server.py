@@ -141,9 +141,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200)                  # 저장이나 계산을 기다리게 하지 않는다
                 return self.app.put(raw)
             if self.path == "/hook/ask":
-                return self.hold(self.app.ask(raw))
-            if self.path == "/hook/wait":
-                return self.hold(self.app.wait(raw))
+                return self.ask(raw)
             return self.refuse(404, "없는 주소")
         if self.path == "/control/stop":         # `python -m tower stop`. 브라우저에서는 부를 수 없다
             if self.headers.get("Origin") is not None or not self.same(self.headers.get("X-Tower-Token"), "page"):
@@ -171,8 +169,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.refuse(400, "읽을 수 없는 답")
         self.refuse(404, "없는 주소")
 
-    def hold(self, hold):
-        """답을 기다리는 훅. 웹에서 답하거나 놓아줄 때까지 연결을 붙잡는다(web-answer.md 2절, 9절)."""
+    def ask(self, raw):
+        """선택 질문의 답을 기다리는 훅. 웹에서 답하거나 놓아줄 때까지 연결을 붙잡는다(web-answer.md 2절)."""
+        hold = self.app.ask(raw)
         if not hold:
             return self.reply(200)
         try:
@@ -183,8 +182,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.app.too_long(hold)
             if self.gone():
                 raise ConnectionError
-            again = [("X-Tower-Again", "1")] if self.app.stop.is_set() and not hold.body else []
-            self.reply(200, hold.body, headers=again)
+            self.reply(200, hold.body)
         except OSError:
             self.close_connection = True
             self.app.cut(hold)
