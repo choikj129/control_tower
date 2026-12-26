@@ -57,9 +57,9 @@ function h(tag, attrs, ...kids) {
 const button = (act, id, attrs, ...kids) => h("button", { type: "button", "data-act": act, "data-id": id, ...attrs }, ...kids);
 
 // --- 가진 것 -----------------------------------------------------------------
-let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, unsure: false, ready: false };
+let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, recent: [], unsure: false, ready: false };
 let readAt = 0, readClock = null, fails = 0, denied = false;
-let sel = null, hold = null, picker = false, enter = false, composing = false, sending = false;
+let tab = "wait", sel = null, hold = null, picker = false, enter = false, composing = false, sending = false;
 const answers = new Map(), opened = new Set();
 
 const off = () => denied || fails >= 2 || !readClock;
@@ -67,9 +67,11 @@ const slim = () => innerWidth < 700;
 const now = () => S.now + (performance.now() - readAt) / 1000;
 const waiting = () => S.items.filter(x => !hold || x.key !== hold.key);
 const rooms = () => [...(hold ? [hold] : []), ...S.items, ...S.works, ...S.closed, ...S.later];
-const chosen = () => rooms().find(x => x.key === sel) || (slim() ? null : waiting()[0] || null);
-const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed";
-const unsure = x => !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
+const onRecent = () => tab === "recent";
+const chosen = () => onRecent() ? S.recent.find(x => x.key === sel) || (slim() ? null : S.recent[0] || null)
+  : rooms().find(x => x.key === sel) || (slim() ? null : waiting()[0] || null);
+const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRecent = x => x.key.startsWith("recent:");
+const unsure = x => !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
 const dim = x => isGroup(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
 const look = p => S.logos[p] || { s: 0, c: 0, img: "" };
 const tint = p => "c" + look(p).c;
@@ -91,7 +93,7 @@ function face(x, size) {
     return h("span", { class: `pf grp n${ps.length} s${size}`, "aria-hidden": "true" }, h("i", null, ps.map(p => h("u", { class: tint(p) }, art(p)))));
   }
   return h("span", { class: `pf s${size} ${tint(x.project)} ${dim(x) ? "dim" : ""}`, "aria-hidden": "true" },
-    h("i", null, art(x.project)), isWork(x) && !dim(x) && h("b", { class: "st" }));
+    h("i", null, art(x.project)), (isWork(x) && !dim(x) || isRecent(x) && x.working && !off() && !S.unsure) && h("b", { class: "st" }));
 }
 
 // --- 목록 --------------------------------------------------------------------
@@ -102,6 +104,11 @@ function row(x) {
     return h("li", null, button("pick", x.key, { ...base, class: "row ct" }, face(x, 48), h("span", { class: "t" },
       h("span", { class: "l1" }, h("b", null, x.name), h("span", { class: "n" }, String(x.n))), h("span", { class: "pv" }, line))));
   }
+  if (isRecent(x)) {
+    return h("li", null, button("pick", x.key, { ...base, class: `row ${tint(x.project)}` }, face(x, 48),
+      h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, x.project), h("small", null, x.jobs.length > 1 && `세션 ${x.jobs.length}개`), h("time", { "data-ago": x.moved })),
+        h("span", { class: "pv two" }, x.jobs[0].text))));
+  }
   const work = isWork(x), side = work ? (x.others ? `외 ${x.others}개` : "") : isClosed(x) ? "" : SHORT[x.kind];
   const time = work ? (dim(x) ? h("time", null, "모름") : h("time", { "data-ago": x.moved })) : h("time", { "data-wait": x.since, "data-late": !isClosed(x) });
   const line = work ? (dim(x) ? x.said : x.doing || "하는 일은 알 수 없음") : x.title;
@@ -110,6 +117,7 @@ function row(x) {
       h("span", { class: "pv" }, line))));
 }
 function heading() {
+  if (onRecent()) return S.recent.length ? `최근 7일에 프로젝트 ${S.recent.length}개에서 일했어요` : "최근 7일에 한 작업이 없어요";
   const n = waiting().length;
   if (off()) return !readClock ? "관제탑을 읽지 못했어요" : `${clock(readClock)}에는 답을 기다리는 일이 ${n}개 있었어요`;
   return n ? `답을 기다리는 일이 ${n}개 있어요` : !S.ready ? "세션을 확인하고 있어요" : S.sure ? "기다리는 일이 없어요" : "빠진 일이 있을 수 있어요";
@@ -118,15 +126,21 @@ function list() {
   const later = [...S.closed, ...S.later];
   return h("nav", { class: "list", "aria-label": "대화 목록" },
     h("div", { class: "top" }, h("span", { class: "pf s34 ct" }, h("i", null, logo(TOWER))), h("b", null, "관제탑")),
+    h("div", { class: "tabs", role: "group", "aria-label": "목록 고르기" },
+      button("tab", "wait", { "aria-pressed": String(!onRecent()) }, "기다리는 일", waiting().length > 0 && h("span", { class: "n" }, String(waiting().length))),
+      button("tab", "recent", { "aria-pressed": String(onRecent()) }, "최근 작업")),
     h("h1", null, heading()),
-    waiting().length > 0 && h("ul", null, waiting().map(row)),
+    onRecent() ? h("ul", null, S.recent.map(row)) : waitList(later));
+}
+function waitList(later) {
+  return [waiting().length > 0 && h("ul", null, waiting().map(row)),
     S.works.length > 0 && [h("h2", null, "일하는 중"), h("ul", null, S.works.map(row))],
     later.length > 0 && [h("h2", { class: "lh" }, "나중에 볼 것", S.closed.length > 0 && h("span", null, `닫힌 세션에 남은 질문 ${S.closed.length}`)),
-      h("ul", null, later.map(row))]);
+      h("ul", null, later.map(row))]];
 }
 
 // --- 답하는 칸 -----------------------------------------------------------------
-const can = x => !off() && !isWork(x) && !isGroup(x) && !isClosed(x) && x.answer_in === "web";
+const can = x => !off() && !isRecent(x) && !isWork(x) && !isGroup(x) && !isClosed(x) && x.answer_in === "web";
 function answer(x) {
   if (!answers.has(x.key)) answers.set(x.key, { hash: x.hash, st: "", msg: "", q: x.questions.map(() => ({ on: new Set(), own: false, text: "" })) });
   return answers.get(x.key);
@@ -208,7 +222,7 @@ function groupChat(x) {
       !x.count && rest > 0 && pill(`${rest}건이 더 있어요`))));
 }
 function head(x) {
-  const work = isWork(x);
+  const work = isWork(x) || isRecent(x);
   const tools = work ? null : h("div", { class: "acts" },
     x.kind !== "decision" && button("copy", x.key, { class: "ic", title: "이름과 폴더 복사" }, icon("copy"), "복사"),
     button("more", x.key, { class: "ic", title: "배경 보기", "aria-pressed": String(opened.has(x.key)) }, icon("more"), "배경"),
@@ -216,10 +230,23 @@ function head(x) {
   return h("header", null, !look(x.project).img && h("span", { class: "mark", "aria-hidden": "true" }, logo(look(x.project).s)), backButton(),
     button("logo", "0", { class: "lg", "aria-expanded": String(picker), "aria-label": `${x.project} 로고 바꾸기`, title: "로고 바꾸기" },
       face(x, slim() ? 42 : 56), h("span", { class: "ed" }, icon("edit"))),
-    h("div", null, h("h2", null, x.project), h("p", null, work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
+    h("div", null, h("h2", null, x.project), h("p", null, isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
     tools);
 }
+/** 날짜마다 나누고, 세션마다 말풍선 하나에 마지막에 한 일을 보인다. */
+const midnight = t => new Date(t * 1000).setHours(0, 0, 0, 0);
+function dayName(t) {
+  const n = Math.round((midnight(now()) - midnight(t)) / 864e5), d = new Date(t * 1000);
+  return n < 1 ? "오늘" : n === 1 ? "어제" : `${d.getMonth() + 1}월 ${d.getDate()}일 ${"일월화수목금토"[d.getDay()]}요일`;
+}
+function jobs(x) {
+  return x.jobs.map((j, k) => [(k === 0 || dayName(j.at) !== dayName(x.jobs[k - 1].at)) && pill(dayName(j.at)),
+    h("div", { class: "msg job" }, h("div", { class: "b" },
+      h("p", { class: "jt" }, h("b", null, j.session || "이름 없는 세션"), h("small", null, j.working && !off() && !S.unsure ? "일하는 중" : clock(new Date(j.at * 1000)))),
+      h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")))]);
+}
 function body(x) {
+  if (isRecent(x)) return jobs(x);
   if (isWork(x)) {
     return [dim(x) ? pill("움직인 지는 몰라요") : h("p", { class: "pill", "data-moved": x.moved }),
       x.said && h("div", { class: "msg me" }, h("div", { class: "b" }, x.said)),
@@ -237,6 +264,7 @@ function body(x) {
   return out;
 }
 function chat(x) {
+  if (!x && onRecent()) return h("section", { class: "chat empty" }, h("p", { class: "big" }, "아직 보여 줄 작업이 없어요"), h("p", null, "앱에서 지시한 일이 끝나면 여기에 나와요."));
   if (!x && !off() && !(S.ready && S.sure)) {
     return h("section", { class: "chat empty" }, h("p", { class: "big" }, heading()), h("p", null, S.ready ? "위에 적은 이유를 보고 앱에서 확인해 주세요." : "잠시만 기다려 주세요."));
   }
@@ -248,7 +276,7 @@ function chat(x) {
   }
   if (isGroup(x)) return groupChat(x);
   return h("section", { class: `chat ${tint(x.project)} ${dim(x) && !off() ? "fade" : ""}` }, head(x), picker && pickerBox(x.project),
-    h("div", { class: "log" }, h("div", { class: "in" }, body(x))), !isWork(x) && bar(x));
+    h("div", { class: "log" }, h("div", { class: "in" }, body(x))), !isWork(x) && !isRecent(x) && bar(x));
 }
 
 // --- 그리기 --------------------------------------------------------------------
@@ -288,7 +316,7 @@ function draw() {
   stage.className = `live ${off() ? "off" : ""} ${small ? "slim" : ""}`;
   const at = document.activeElement, key = at?.dataset?.act && [at.dataset.act, at.dataset.id];
   const own = at?.dataset?.own, mark = own !== undefined ? [at.selectionStart, at.selectionEnd] : null;
-  const common = [off(), denied, S.unsure, S.ready, S.sure, S.logos, small];
+  const common = [tab, off(), denied, S.unsure, S.ready, S.sure, S.logos, small];
 
   part("alerts", [common, S.alerts, readClock?.getTime() * off()], alerts, el => $("#alerts").replaceWith(el));
   const showList = !small || !c, showChat = !small || !!c;
@@ -296,7 +324,7 @@ function draw() {
   if (!showChat) { $(".chat")?.remove(); delete seen.chat; }
   if (showList) {
     const plain = x => ({ ...x, moved: 0, questions: 0, background: 0 });
-    part("list", [common, heading(), c?.key, waiting().map(plain), S.works.map(x => [plain(x), Math.floor(x.moved / 60)]), S.closed.map(plain), S.later], list, el => {
+    part("list", [common, heading(), c?.key, waiting().map(plain), S.works.map(x => [plain(x), Math.floor(x.moved / 60)]), S.closed.map(plain), S.later, S.recent], list, el => {
       const old = $(".list"), top = old?.scrollTop || 0;
       if (old) old.replaceWith(el); else main.prepend(el);
       el.scrollTop = top;
@@ -332,13 +360,13 @@ function draw() {
 /** 새로 읽은 것과 쓰던 답을 맞춘다. 답이 끝난 방은 다른 줄을 누를 때까지 붙잡아 둔다. */
 function take(next) {
   const c = chosen();
-  S = { gone: {}, ...next };
+  S = { gone: {}, recent: [], ...next };
   readAt = performance.now();
   readClock = new Date();
   if (hold) {
     const st = S.gone[hold.key];
     if (st) answer(hold).st = st;
-  } else if (c && !isWork(c) && !isGroup(c) && !S.items.concat(S.closed).some(x => x.key === c.key)) {
+  } else if (c && !isRecent(c) && !isWork(c) && !isGroup(c) && !S.items.concat(S.closed).some(x => x.key === c.key)) {
     if (touched(c) || status(c)) {
       hold = c;
       sel = c.key;
@@ -451,7 +479,19 @@ document.addEventListener("click", e => {
     sel = act === "pick" ? id : null;
     return draw();
   }
+  if (act === "tab") {
+    picker = false;
+    hold = sel = null;
+    tab = id;
+    return draw();
+  }
   if (!c) return;
+  if (act === "job") {
+    const j = c.jobs[id];
+    if (!j.link) return copyPlace(j);
+    location.href = j.link;
+    return toast(`앱에서 "${j.session}" 세션을 열어요. 안 열리면 이름을 앱에서 찾아 주세요.`);
+  }
   if (act === "opt") {
     const [k, n] = id.split(":"), q = answer(c).q[k];
     sel = c.key;

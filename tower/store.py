@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS logo (
 """
 SESSION = ["id", "name", "cwd", "project", "state", "last_prompt", "step", "transcript_path", "turn_started_at", "moved_at",
            "checked_at"]
-SESSION_MORE = ["host_id", "desktop", "edited", "now_cwd"]
+SESSION_MORE = ["host_id", "desktop", "edited", "now_cwd", "asked_at", "did", "did_at"]
 ITEM = ["key", "kind", "project", "session_id", "title", "detail", "questions", "doc_path", "doc_no", "merged_into", "since",
         "urgent", "answer_in", "answer_why", "answer_state", "answered_in", "state", "gone_at", "gone_why", "notified_at",
         "notify_skip"]

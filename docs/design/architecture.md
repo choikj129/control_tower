@@ -18,6 +18,7 @@
 | 서버 | `tower/server.py` | 훅 받기, 화면 주기, 접속 확인 |
 | 살피기 | `tower/watch.py` | 세션 상태와 결정 문서를 주기적으로 읽음 |
 | 답 전하기 | `tower/answer.py` | 선택 질문의 훅에 답 주기, 결정 문서의 답 줄 쓰기, 앱에서만 승인할 일 가려내기([웹에서 답하기](web-answer.md)) |
+| 최근 작업 | `tower/recent.py` | 세션마다 마지막에 한 일을 프로젝트로 묶기. 켤 때 한 번 대화 기록을 읽어 꺼져 있던 동안을 채움(W21) |
 | 알림 | `tower/notify.py` | ntfy로 보내기 |
 | 화면 | `web/index.html`, `web/app.js`, `web/style.css`, `web/icon.svg` | 보여 주기. 모양은 [화면](screen.md)과 견본을 따른다 |
 

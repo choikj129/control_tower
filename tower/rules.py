@@ -77,7 +77,8 @@ class Board:
     @staticmethod
     def _blank(sid):
         return {"id": sid, "name": "", "cwd": "", "project": "", "state": "unknown", "last_prompt": "", "step": "",
-                "transcript_path": "", "turn_started_at": None, "moved_at": None, "checked_at": None}
+                "transcript_path": "", "turn_started_at": None, "moved_at": None, "checked_at": None,
+                "asked_at": None, "did": "", "did_at": None}
 
     def _touch(self, s):
         self.dirty_sessions.add(s["id"])
@@ -167,9 +168,12 @@ class Board:
     def _prompt(self, s, ev, now):
         said = T.human_prompt(ev.get("prompt"))
         s["wrap"] = None
+        s["by_user"] = T.by_user(ev.get("prompt"))
         self._state(s, "working")
         if not said:
             return
+        if s["by_user"]:
+            s["asked_at"] = now
         s["turn_started_at"] = now
         s["last_prompt"] = T.first_line(T.mask(said), 80)
         s["step"], s["plan"] = "", None
@@ -294,6 +298,13 @@ class Board:
         if s.get("desktop"):
             self.no_summary = 0 if wrap else self.no_summary + 1
         last = str(ev.get("last_assistant_message") or "")
+        # 최근 작업(W21): 앱이 스스로 보낸 글로 돈 차례는 요약을 남겼을 때만 적는다
+        did = T.mask(wrap["recap"].strip()) if wrap else ""
+        if not did and not busy and s.get("by_user"):
+            did = T.first_line(T.mask(last), 200)
+        if did:
+            s["did"], s["did_at"] = did, now
+            self._touch(s)
         if wrap and (wrap["blocked"] or wrap["ask"]):
             kind, title = "closing" if wrap["blocked"] else "proposal", wrap["ask"] or T.first_line(T.mask(wrap["recap"]), 200)
         elif busy:

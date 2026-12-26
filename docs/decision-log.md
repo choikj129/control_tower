@@ -20,3 +20,6 @@
 - Q17 (차단) 로그인할 때 관제탑을 자동으로 켜기 → career_flow와 같은 방식으로 켬: 시작프로그램 폴더의 `.vbs`가 창 없이 켜고, 이미 켜져 있으면 아무것도 하지 않고, 출력은 `data\logs\server.log`에 남김 — 사용자가 정함. 요구사항 W31로 더함. 적용: requirements/waiting-list-requirements.md, design/architecture.md, guide/usage.md (2026-12-24)
 - 탭 아이콘의 모양 → 굵게 다듬은 관제탑 로고만. 30분을 넘긴 일이 있을 때 켜는 빨간 점은 넣지 않음 — 사용자가 정함. 요구사항 W32로 더함. 적용: web/icon.svg, design/screen.md (2026-12-24)
 - Q18 (차단) 앱에서만 답하게 막는 말의 예외 → 하지 않는다는 말은 모두 막지 않음: "나머지", "주문 기능 없음", "push 없이", "삭제하지 않음", "로그인할 때", dropdown·enforce — 관계없는 디자인 질문이 막혀서 사용자가 정함. 하자는 뜻으로 묻는 글은 그대로 막음. 적용: design/web-answer.md, guide/usage.md (2026-12-24)
+- Q19 (차단) 최근 7일에 작업한 프로젝트를 관제탑에 보이기 → 지금 만들고, 왼쪽 목록 위에 "기다리는 일"과 "최근 작업" 탭을 둠. 3단계의 "쉬는 프로젝트의 마지막에 한 일"(W21)을 앞당김 — 답을 기다리는 프로젝트만 나와 무엇을 했는지 볼 수 없었음. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md (2026-12-26)
+- Q20 (차단) 최근 작업 탭의 화면 디자인 → 확정: 위쪽 탭, 프로젝트마다 마지막에 한 일 두 줄, 누르면 날짜로 나눈 세션 말풍선 — 확정한 화면의 색, 로고, 말풍선을 그대로 씀. 적용: design/screen.md, design/mockup-recent.html (2026-12-26)
+- Q21 (차단) 예약 작업만 돌아간 프로젝트를 최근 작업에 넣을지 → 뺌: 사용자가 직접 지시한 세션만 보임 — 매일 도는 예약 작업이 목록 위를 차지하지 않게. 적용: design/data-and-rules.md 11절 (2026-12-26)

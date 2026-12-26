@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import answer, notify, watch
+from . import answer, notify, recent, watch
 from .rules import DAY, KIND_NAME, WHY_DOC, WHY_KIND, WHY_LONG, WHY_RESTART, WHY_UNREAD, Board, digest, why_only
 from .store import Store
 from .text import clean
@@ -22,7 +22,7 @@ log = logging.getLogger("tower")
 
 class App:
     def __init__(self, data=BASE / "data", port=PORT, config=None, root="C:\\project", read_agents=watch.agents,
-                 read_entries=watch.entries, docs=None, clock=time.time):
+                 read_entries=watch.entries, docs=None, clock=time.time, transcripts=None):
         self.data, self.port, self.clock = Path(data), port, clock
         self.store = Store(self.data)
         self.config = load_config() if config is None else config
@@ -34,6 +34,7 @@ class App:
         self.docs = docs or watch.Docs(root)
         self.stop, self.poke = threading.Event(), threading.Event()
         self.entry_map = {}
+        self.transcripts, self.old_jobs = transcripts, {}
         self.held = {}                           # 항목 -> 답을 기다리는 훅의 연결
         self.docs_read = False
         self.notify_try = {"at": 0, "times": 0}
@@ -49,6 +50,7 @@ class App:
             t = threading.Thread(target=f, name=f.__name__, daemon=True)
             t.start()
             self.threads.append(t)
+        threading.Thread(target=self._past, name="_past", daemon=True).start()
 
     def _save(self):
         """저장하지 못해도 화면과 훅은 이어 간다. 못 적은 것은 다음에 다시 적는다."""
@@ -188,6 +190,15 @@ class App:
                 log.warning("결정 문서 읽기 오류: %s", type(e).__name__)
             self.stop.wait(5)
 
+    def _past(self):
+        """켤 때 한 번, 꺼져 있던 동안의 최근 작업을 채운다. 못 읽어도 나머지는 그대로다."""
+        if not self.transcripts:
+            return
+        try:
+            self.old_jobs = clean(recent.past(self.transcripts, self.clock()))
+        except Exception as e:
+            log.warning("대화 기록 읽기 오류: %s", type(e).__name__)
+
     def look_docs(self):
         with self.lock:
             for path, project, parsed, error in self.docs.changed():
@@ -251,9 +262,10 @@ class App:
                       "msgs": [{"project": p, "text": f"검토할 가정이 {t}건 있어요" if k == "assumption" else t, "code": c}
                                for p, t, c in rows[:30]],
                       "count": [[p, t] for p, t, _ in rows] if k == "assumption" else None} for k, name, rows in b.later(now)]
-            names = {x["project"] for x in waiting + closed + works} | {m["project"] for g in later for m in g["msgs"]}
+            rooms = recent.rooms(b.sessions, self.old_jobs, now)
+            names = {x["project"] for x in waiting + closed + works + rooms} | {m["project"] for g in later for m in g["msgs"]}
             source = b.source.get("agents") or {}
-            return {"now": now, "items": waiting, "closed": closed, "works": works, "later": later, "unsure": b.unsure(),
+            return {"now": now, "items": waiting, "closed": closed, "works": works, "later": later, "recent": rooms, "unsure": b.unsure(),
                     "ready": source.get("ok_at") is not None or b.unsure(),
                     "sure": not (b.unsure() or b.silent or b.no_summary >= 20 or b.bad_signals), "alerts": self._alerts(now),
                     "logos": {p: self.store.logo_of(p) for p in sorted(names)},
@@ -275,7 +287,7 @@ class App:
                 "questions": i["questions"] or [{"question": i["title"], "header": "", "multi": False, "options": []}],
                 "answer_in": i["answer_in"], "why": i["answer_why"], "answer_state": i["answer_state"], "state": i["state"],
                 "gone_at": i["gone_at"], "doc_path": i["doc_path"], "doc_no": i["doc_no"], "hash": view_hash(i),
-                "link": f"claude://claude.ai/epitaxy/{host}" if host.startswith("local_") else ""}
+                "link": recent.link(host)}
 
     def _alerts(self, now):
         b, out = self.board, []

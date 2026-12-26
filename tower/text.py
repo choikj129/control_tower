@@ -62,6 +62,12 @@ def human_prompt(text):
     return "" if text.startswith(_AUTO) else text
 
 
+
+def by_user(text):
+    """사용자가 직접 한 지시인가. 예약 작업과 다른 세션, 하위 작업이 보낸 글은 아니다."""
+    return bool(human_prompt(text)) and not human_prompt(text).startswith(("<scheduled-task", "<agent-message", "<cross-session"))
+
+
 # --- 쉬운 제목 -------------------------------------------------------------
 _TEST = re.compile(r"(?i)\b(?:pytest|unittest|jest|vitest|npm (?:run )?test|pnpm (?:run )?test|yarn test|gradlew(?:\.bat)?\s+\S*test\w*|mvn test|go test|cargo test|dotnet test)\b")
 _PUSH = re.compile(r"(?i)\bgit\b[^|;&]*\bpush\b")

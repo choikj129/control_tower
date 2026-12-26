@@ -15,6 +15,7 @@ import urllib.request
 import webbrowser
 
 from .app import BASE, PORT, App, load_tokens
+from .recent import TRANSCRIPTS
 
 DATA = BASE / "data"
 
@@ -29,7 +30,7 @@ def run():
     if running():                                # 자료를 둘이 함께 쓰지 않게 먼저 본다
         print("관제탑이 이미 켜져 있어요. 화면은 python -m tower open 으로 열어요.")
         return 0
-    app = App(DATA)
+    app = App(DATA, transcripts=TRANSCRIPTS)
     try:
         server = Server(app)
     except OSError:
