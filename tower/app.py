@@ -263,9 +263,10 @@ class App:
                                for p, t, c in rows[:30]],
                       "count": [[p, t] for p, t, _ in rows] if k == "assumption" else None} for k, name, rows in b.later(now)]
             rooms = recent.rooms(b.sessions, self.old_jobs, now)
-            names = {x["project"] for x in waiting + closed + works + rooms} | {m["project"] for g in later for m in g["msgs"]}
+            routines = recent.routines(b.sessions, self.old_jobs, now)
+            names = {x["project"] for x in waiting + closed + works + rooms + routines} | {m["project"] for g in later for m in g["msgs"]}
             source = b.source.get("agents") or {}
-            return {"now": now, "items": waiting, "closed": closed, "works": works, "later": later, "recent": rooms, "unsure": b.unsure(),
+            return {"now": now, "items": waiting, "closed": closed, "works": works, "later": later, "recent": rooms, "routines": routines, "unsure": b.unsure(),
                     "ready": source.get("ok_at") is not None or b.unsure(),
                     "sure": not (b.unsure() or b.silent or b.no_summary >= 20 or b.bad_signals), "alerts": self._alerts(now),
                     "logos": {p: self.store.logo_of(p) for p in sorted(names)},

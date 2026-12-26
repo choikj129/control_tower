@@ -68,6 +68,16 @@ def by_user(text):
     return bool(human_prompt(text)) and not human_prompt(text).startswith(("<scheduled-task", "<agent-message", "<cross-session"))
 
 
+
+_TASK = re.compile(r'<scheduled-task name="([^"\n]{1,200})"')
+
+
+def scheduled(text):
+    """앱의 예약 작업이 시작한 글이면 그 이름"""
+    m = _TASK.match(human_prompt(text))
+    return m.group(1) if m else ""
+
+
 # --- 쉬운 제목 -------------------------------------------------------------
 _TEST = re.compile(r"(?i)\b(?:pytest|unittest|jest|vitest|npm (?:run )?test|pnpm (?:run )?test|yarn test|gradlew(?:\.bat)?\s+\S*test\w*|mvn test|go test|cargo test|dotnet test)\b")
 _PUSH = re.compile(r"(?i)\bgit\b[^|;&]*\bpush\b")

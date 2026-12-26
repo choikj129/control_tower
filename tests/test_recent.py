@@ -58,6 +58,24 @@ class Hooks(Base):
         self.assertEqual([j["text"] for j in self.rooms()[0]["jobs"]], ["내 일 함"])
         self.assertEqual(self.rooms(T0 + 8 * DAY), [])
 
+    def test_routines(self):
+        """예약 작업은 이름마다 한 줄, 돈 때마다 하나. 최근 작업과 섞이지 않는다"""
+        def run(sid, at, *more, name="【매일 24시】노트 정리"):
+            self.feed(ev("UserPromptSubmit", sid=sid, session_title=name, prompt='<scheduled-task name="note" file="x">할 일'), *more, at=at)
+        run("r1", T0, ev("Stop", sid="r1", last_assistant_message="첫날 정리함"))
+        run("r2", T0 + DAY, done(WRAP, {"recap": "둘째 날 정리함"}, sid="r2"), ev("Stop", sid="r2"))
+        run("r3", T0 + 2 * DAY)
+        self.feed(ev("UserPromptSubmit", sid="r3b", prompt="내 일"), ev("Stop", sid="r3b", last_assistant_message="함"), at=T0 + 2 * DAY)
+        room, = recent.routines(self.b.sessions, {}, T0 + 2 * DAY + 60)
+        self.assertEqual((room["title"], room["when"], room["project"], room["working"]), ("노트 정리", "매일 24시", "workout_coach", True))
+        self.assertEqual([j["text"] for j in room["jobs"]], ["지금 돌고 있어요", "둘째 날 정리함", "첫날 정리함"])
+        self.assertEqual([j["text"] for r in self.rooms(T0 + 2 * DAY + 60) for j in r["jobs"]], ["함"])
+        self.b.close("r3", T0 + 2 * DAY + 90)
+        self.assertIn("끝낸 기록이 없어요", recent.routines(self.b.sessions, {}, T0 + 2 * DAY + 99)[0]["jobs"][0]["text"])
+        self.assertEqual(len(recent.routines(self.b.sessions, {}, T0 + 7 * DAY + 60)[0]["jobs"]), 2)
+        run("r4", T0, name="")
+        self.assertEqual(recent.routines({"r4": self.b.sessions["r4"]}, {}, T0 + 9)[0]["title"], "note")
+
     def test_mask_and_scratch(self):
         for n, day in enumerate(("2026-12-19-e6ae75", "2026-12-21-f38a73")):
             self.feed(ev("UserPromptSubmit", sid=day, cwd="C:\\x\\scratch-" + day, prompt="메모"),
@@ -97,7 +115,10 @@ class Past(unittest.TestCase):
 
     def test_skip(self):
         auto = {"kind": "task-notification", "subkind": "scheduled-trigger"}
-        self.assertEqual(self.read(line("user", T0 - 9, "<scheduled-task>", origin=auto), line("assistant", T0 - 5, "함")), {})
+        got = self.read(line("user", T0 - 9, '<system-reminder>때</system-reminder><scheduled-task name="note" file="x">', origin=auto), line("assistant", T0 - 5, "함"))
+        self.assertEqual((got["a"]["task"], got["a"]["did"], got["a"]["asked_at"]), ("note", "함", None))
+        self.assertEqual((recent.rooms({}, got, T0), len(recent.routines({}, got, T0))), ([], 1))
+        self.assertEqual(self.read(line("user", T0 - 9, "알림", origin={"kind": "task-notification"}), line("assistant", T0 - 5, "함")), {})
         self.assertEqual(self.read(line("user", T0 - 9, "해", entrypoint="sdk-cli"), line("assistant", T0 - 5, "함")), {})
         self.assertEqual(self.read(line("user", T0 - 8 * DAY, "해"), line("assistant", T0 - 8 * DAY, "함")), {})
         self.assertEqual(recent.past("C:/없는/폴더", T0), {})

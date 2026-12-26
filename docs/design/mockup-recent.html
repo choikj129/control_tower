@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 최근 작업 탭의 견본(W21). 자료는 모두 지어낸 것이다. 실제 화면의 코드와 같다. -->
+<!-- 최근 작업과 예약 작업 탭의 견본(W21, W33). 자료는 모두 지어낸 것이다. 실제 화면의 코드와 같다. -->
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>최근 작업 견본</title><style>/* 관제탑 화면. 모양은 docs/design/mockup.html에서 확정했다. 색은 클래스로만 넣는다(보안 설정이 style 속성을 막는다). */
 :root{--ink:#17181c;--sub:#6b6f78;--line:#e9eaed;--soft:#f3f4f6;--red:#d9342b;--blue:#2447f0;--t0:#ff5b2e;--f0:#240700;--t1:#2447f0;--f1:#fff;--t2:#0b6b46;--f2:#d6ff72;--t3:#ffc928;--f3:#1c1500;--t4:#f3a6d4;--f4:#4b0a37;--t5:#5b2bd9;--f5:#e9dcff;--t6:#00a7a0;--f6:#002b29;--t7:#8a1c3b;--f7:#ffd0c2}
 *{box-sizing:border-box;margin:0}[hidden]{display:none!important}ul{list-style:none;padding:0}
@@ -66,7 +66,8 @@ code.ko{font:inherit;font-size:14.500px}
 .slim .bar.form{flex-wrap:wrap;border-radius:24px;padding:8px}.slim .bar.form span{flex:1 0 100%;padding:2px 10px 0}.slim .bar.form button{flex:1;text-align:center}.slim .sub{background:var(--soft)}
 @media(max-width:980px){#stage:not(.slim) .sub{padding:11px 10px}}
 /* 최근 작업 */
-.tabs{display:flex;gap:4px;margin:16px 12px 0;padding:4px;border-radius:24px;background:var(--soft)}.tabs button{flex:1;display:flex;justify-content:center;align-items:center;gap:7px;padding:8px 10px;border-radius:20px;font-weight:600;font-size:14px;color:#50535b}.tabs button:hover{color:var(--ink)}.tabs button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #17181c24}.tabs .n{margin:0;background:var(--ink);color:#fff}.tabs+h1{padding-top:16px}
+.tabs{display:flex;gap:2px;margin:16px 6px 0;padding:4px;border-radius:24px;background:var(--soft)}.tabs button{flex:auto;display:flex;justify-content:center;align-items:center;gap:6px;white-space:nowrap;padding:8px;border-radius:20px;font-weight:600;font-size:14px;color:#50535b}.tabs button:hover{color:var(--ink)}.tabs button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #17181c24}.tabs .n{margin:0;background:var(--ink);color:#fff}.tabs+h1{padding-top:16px}
+.l1 b{overflow:hidden;text-overflow:ellipsis}.l1 small:empty{display:none}
 .pv.two{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.4;margin-top:1px}
 .job .b{width:100%;max-width:100%;border-radius:22px;display:grid;gap:4px}.jt{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.jt b{font-weight:700;font-size:16px;letter-spacing:-.01em}.jt small{font-size:13px;color:#50535b;white-space:nowrap;font-variant-numeric:tabular-nums}.jo{justify-self:start;margin:4px 0 0 -10px;padding:5px 10px;border-radius:14px;font-size:14px;font-weight:600;color:#50535b}.jo:hover{background:var(--soft);color:var(--ink)}
 /* 색 짝과 로고 크기 */
@@ -79,7 +80,12 @@ const T0 = Date.now() / 1000, MIN = 60, H = 3600, D = 86400;
 const job = (session, ago, text, link = "claude://", working = false) => ({ session, cwd: "C:\\project\\sample", at: T0 - ago, text, link, working });
 const room = (project, jobs) => ({ key: "recent:" + project, project, moved: jobs[0].at, working: jobs.some(j => j.working), jobs });
 const q = (key, project, session, since, question) => ({ key, kind: "question", name: "선택 질문", project, session, cwd: "C:\\project\\" + project, title: question, code: "", background: "", notes: [], since: T0 - since, urgent: false, questions: [{ question, header: "", multi: false, options: [{ label: "목록 위", description: "", recommended: true }, { label: "목록 아래", description: "", recommended: false }] }], answer_in: "web", why: "", answer_state: "", state: "waiting", doc_path: "", doc_no: "", hash: "1", link: "claude://" });
-const FAKE = { items: [q("a", "recipe_box", "검색 화면", 12 * MIN, "검색창을 어디에 둘까요?"), q("b", "photo_sorter", "앨범 정리", 41 * MIN, "겹치는 사진은 어떻게 할까요?")], closed: [], later: [],
+const run = (ago, text, working = false) => job("", ago, text, "claude://", working);
+const routine = (project, title, when, jobs) => ({ ...room(project, jobs), key: "routine:" + title, title, when });
+const FAKE = { routines: [
+    routine("garden_log", "날씨 보고 물 주기 정하기", "매일 07~22시", [run(8 * MIN, "비 예보가 없어 저녁 물 주기를 그대로 두었습니다."), run(68 * MIN, "새로 바뀐 예보가 없습니다. 물 주기는 바꾸지 않았습니다."), run(2 * H + 8 * MIN, "내일 오전에 비가 와서 아침 물 주기를 하루 미뤘습니다."), run(26 * H, "비 예보가 없어 물 주기를 그대로 두었습니다."), run(27 * H, "예보를 읽지 못해 아무것도 바꾸지 않았습니다. 다음 시각에 다시 봅니다.")]),
+    routine("budget_sheet", "카드 내역 분류", "매일 21시", [run(19 * H, "새 내역 6건을 분류했습니다. 한 건은 가게 이름을 알 수 없어 확인이 필요합니다."), run(43 * H, "새 내역이 없습니다.")]),
+    routine("프로젝트 없음", "하루 기록 정리", "매일 24시", [run(22 * H, "어제 한 일 네 가지를 노트에 적었습니다."), run(46 * H, "어제 한 일 두 가지를 노트에 적었습니다.")])], items: [q("a", "recipe_box", "검색 화면", 12 * MIN, "검색창을 어디에 둘까요?"), q("b", "photo_sorter", "앨범 정리", 41 * MIN, "겹치는 사진은 어떻게 할까요?")], closed: [], later: [],
   works: [{ key: "work:garden_log", project: "garden_log", session: "물 주기 알림", said: "알림 시간을 고를 수 있게 해 줘", doing: "시험 고치기", moved: T0 - 20, others: 0 }],
   recent: [
     room("garden_log", [job("물 주기 알림", 20, "알림을 아침과 저녁 두 번 보내도록 고쳤고 시험 24개가 통과했습니다. 휴대폰에서 실제로 오는지는 아직 확인하지 못했습니다.", "claude://", true), job("사진 넣기", 27 * H, "식물마다 사진을 다섯 장까지 넣을 수 있습니다. 커밋했고 push는 하지 않았습니다."), job("첫 화면 디자인", 3 * D, "첫 화면 견본 세 가지를 만들었습니다. 카드형으로 정하셨고 구현은 시작하지 않았습니다.")]),
@@ -150,9 +156,9 @@ function h(tag, attrs, ...kids) {
 const button = (act, id, attrs, ...kids) => h("button", { type: "button", "data-act": act, "data-id": id, ...attrs }, ...kids);
 
 // --- 가진 것 -----------------------------------------------------------------
-let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, recent: [], unsure: false, ready: false };
+let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, recent: [], routines: [], unsure: false, ready: false };
 let readAt = 0, readClock = null, fails = 0, denied = false;
-let tab = "recent", sel = null, hold = null, picker = false, enter = false, composing = false, sending = false;
+let tab = "routine", sel = null, hold = null, picker = false, enter = false, composing = false, sending = false;
 const answers = new Map(), opened = new Set();
 
 const off = () => denied || fails >= 2 || !readClock;
@@ -160,10 +166,10 @@ const slim = () => innerWidth < 700;
 const now = () => S.now + (performance.now() - readAt) / 1000;
 const waiting = () => S.items.filter(x => !hold || x.key !== hold.key);
 const rooms = () => [...(hold ? [hold] : []), ...S.items, ...S.works, ...S.closed, ...S.later];
-const onRecent = () => tab === "recent";
-const chosen = () => onRecent() ? S.recent.find(x => x.key === sel) || (slim() ? null : S.recent[0] || null)
+const done = () => tab === "recent" ? S.recent : tab === "routine" ? S.routines : null;     // 답을 기다리지 않는 두 탭
+const chosen = () => done() ? done().find(x => x.key === sel) || (slim() ? null : done()[0] || null)
   : rooms().find(x => x.key === sel) || (slim() ? null : waiting()[0] || null);
-const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRecent = x => x.key.startsWith("recent:");
+const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRoutine = x => x.key.startsWith("routine:"), isRecent = x => x.key.startsWith("recent:") || isRoutine(x);
 const unsure = x => !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
 const dim = x => isGroup(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
 const look = p => S.logos[p] || { s: 0, c: 0, img: "" };
@@ -199,7 +205,7 @@ function row(x) {
   }
   if (isRecent(x)) {
     return h("li", null, button("pick", x.key, { ...base, class: `row ${tint(x.project)}` }, face(x, 48),
-      h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, x.project), h("small", null, x.jobs.length > 1 && `세션 ${x.jobs.length}개`), h("time", { "data-ago": x.moved })),
+      h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, x.title || x.project), h("small", null, !isRoutine(x) && x.jobs.length > 1 && `세션 ${x.jobs.length}개`), h("time", { "data-ago": x.moved })),
         h("span", { class: "pv two" }, x.jobs[0].text))));
   }
   const work = isWork(x), side = work ? (x.others ? `외 ${x.others}개` : "") : isClosed(x) ? "" : SHORT[x.kind];
@@ -210,7 +216,8 @@ function row(x) {
       h("span", { class: "pv" }, line))));
 }
 function heading() {
-  if (onRecent()) return S.recent.length ? `최근 7일에 프로젝트 ${S.recent.length}개에서 일했어요` : "최근 7일에 한 작업이 없어요";
+  if (tab === "recent") return S.recent.length ? `최근 7일에 프로젝트 ${S.recent.length}개에서 일했어요` : "최근 7일에 한 작업이 없어요";
+  if (tab === "routine") return S.routines.length ? `최근 7일에 예약 작업 ${S.routines.length}개가 돌았어요` : "최근 7일에 돈 예약 작업이 없어요";
   const n = waiting().length;
   if (off()) return !readClock ? "관제탑을 읽지 못했어요" : `${clock(readClock)}에는 답을 기다리는 일이 ${n}개 있었어요`;
   return n ? `답을 기다리는 일이 ${n}개 있어요` : !S.ready ? "세션을 확인하고 있어요" : S.sure ? "기다리는 일이 없어요" : "빠진 일이 있을 수 있어요";
@@ -220,10 +227,11 @@ function list() {
   return h("nav", { class: "list", "aria-label": "대화 목록" },
     h("div", { class: "top" }, h("span", { class: "pf s34 ct" }, h("i", null, logo(TOWER))), h("b", null, "관제탑")),
     h("div", { class: "tabs", role: "group", "aria-label": "목록 고르기" },
-      button("tab", "wait", { "aria-pressed": String(!onRecent()) }, "기다리는 일", waiting().length > 0 && h("span", { class: "n" }, String(waiting().length))),
-      button("tab", "recent", { "aria-pressed": String(onRecent()) }, "최근 작업")),
+      button("tab", "wait", { "aria-pressed": String(!done()) }, "기다리는 일", waiting().length > 0 && h("span", { class: "n" }, String(waiting().length))),
+      button("tab", "recent", { "aria-pressed": String(tab === "recent") }, "최근 작업"),
+      button("tab", "routine", { "aria-pressed": String(tab === "routine") }, "예약 작업")),
     h("h1", null, heading()),
-    onRecent() ? h("ul", null, S.recent.map(row)) : waitList(later));
+    done() ? h("ul", null, done().map(row)) : waitList(later));
 }
 function waitList(later) {
   return [waiting().length > 0 && h("ul", null, waiting().map(row)),
@@ -323,7 +331,7 @@ function head(x) {
   return h("header", null, !look(x.project).img && h("span", { class: "mark", "aria-hidden": "true" }, logo(look(x.project).s)), backButton(),
     button("logo", "0", { class: "lg", "aria-expanded": String(picker), "aria-label": `${x.project} 로고 바꾸기`, title: "로고 바꾸기" },
       face(x, slim() ? 42 : 56), h("span", { class: "ed" }, icon("edit"))),
-    h("div", null, h("h2", null, x.project), h("p", null, isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
+    h("div", null, h("h2", null, x.title || x.project), h("p", null, isRoutine(x) ? `${x.when ? x.when + ", " : ""}최근 7일에 ${x.jobs.length}번` : isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
     tools);
 }
 /** 날짜마다 나누고, 세션마다 말풍선 하나에 마지막에 한 일을 보인다. */
@@ -335,7 +343,8 @@ function dayName(t) {
 function jobs(x) {
   return x.jobs.map((j, k) => [(k === 0 || dayName(j.at) !== dayName(x.jobs[k - 1].at)) && pill(dayName(j.at)),
     h("div", { class: "msg job" }, h("div", { class: "b" },
-      h("p", { class: "jt" }, h("b", null, j.session || "이름 없는 세션"), h("small", null, j.working && !off() && !S.unsure ? "일하는 중" : clock(new Date(j.at * 1000)))),
+      h("p", { class: "jt" }, h("b", null, isRoutine(x) ? clock(new Date(j.at * 1000)) : j.session || "이름 없는 세션"),
+        h("small", null, j.working && !off() && !S.unsure ? "일하는 중" : !isRoutine(x) && clock(new Date(j.at * 1000)))),
       h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")))]);
 }
 function body(x) {
@@ -357,7 +366,7 @@ function body(x) {
   return out;
 }
 function chat(x) {
-  if (!x && onRecent()) return h("section", { class: "chat empty" }, h("p", { class: "big" }, "아직 보여 줄 작업이 없어요"), h("p", null, "앱에서 지시한 일이 끝나면 여기에 나와요."));
+  if (!x && done()) return h("section", { class: "chat empty" }, h("p", { class: "big" }, "아직 보여 줄 작업이 없어요"), h("p", null, tab === "routine" ? "앱의 예약 작업이 돌면 여기에 나와요." : "앱에서 지시한 일이 끝나면 여기에 나와요."));
   if (!x && !off() && !(S.ready && S.sure)) {
     return h("section", { class: "chat empty" }, h("p", { class: "big" }, heading()), h("p", null, S.ready ? "위에 적은 이유를 보고 앱에서 확인해 주세요." : "잠시만 기다려 주세요."));
   }
@@ -417,7 +426,7 @@ function draw() {
   if (!showChat) { $(".chat")?.remove(); delete seen.chat; }
   if (showList) {
     const plain = x => ({ ...x, moved: 0, questions: 0, background: 0 });
-    part("list", [common, heading(), c?.key, waiting().map(plain), S.works.map(x => [plain(x), Math.floor(x.moved / 60)]), S.closed.map(plain), S.later, S.recent], list, el => {
+    part("list", [common, heading(), c?.key, waiting().map(plain), S.works.map(x => [plain(x), Math.floor(x.moved / 60)]), S.closed.map(plain), S.later, done()], list, el => {
       const old = $(".list"), top = old?.scrollTop || 0;
       if (old) old.replaceWith(el); else main.prepend(el);
       el.scrollTop = top;
@@ -453,7 +462,7 @@ function draw() {
 /** 새로 읽은 것과 쓰던 답을 맞춘다. 답이 끝난 방은 다른 줄을 누를 때까지 붙잡아 둔다. */
 function take(next) {
   const c = chosen();
-  S = { gone: {}, recent: [], ...next };
+  S = { gone: {}, recent: [], routines: [], ...next };
   readAt = performance.now();
   readClock = new Date();
   if (hold) {

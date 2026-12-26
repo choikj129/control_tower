@@ -57,7 +57,7 @@ function h(tag, attrs, ...kids) {
 const button = (act, id, attrs, ...kids) => h("button", { type: "button", "data-act": act, "data-id": id, ...attrs }, ...kids);
 
 // --- 가진 것 -----------------------------------------------------------------
-let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, recent: [], unsure: false, ready: false };
+let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, recent: [], routines: [], unsure: false, ready: false };
 let readAt = 0, readClock = null, fails = 0, denied = false;
 let tab = "wait", sel = null, hold = null, picker = false, enter = false, composing = false, sending = false;
 const answers = new Map(), opened = new Set();
@@ -67,10 +67,10 @@ const slim = () => innerWidth < 700;
 const now = () => S.now + (performance.now() - readAt) / 1000;
 const waiting = () => S.items.filter(x => !hold || x.key !== hold.key);
 const rooms = () => [...(hold ? [hold] : []), ...S.items, ...S.works, ...S.closed, ...S.later];
-const onRecent = () => tab === "recent";
-const chosen = () => onRecent() ? S.recent.find(x => x.key === sel) || (slim() ? null : S.recent[0] || null)
+const done = () => tab === "recent" ? S.recent : tab === "routine" ? S.routines : null;     // 답을 기다리지 않는 두 탭
+const chosen = () => done() ? done().find(x => x.key === sel) || (slim() ? null : done()[0] || null)
   : rooms().find(x => x.key === sel) || (slim() ? null : waiting()[0] || null);
-const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRecent = x => x.key.startsWith("recent:");
+const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRoutine = x => x.key.startsWith("routine:"), isRecent = x => x.key.startsWith("recent:") || isRoutine(x);
 const unsure = x => !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
 const dim = x => isGroup(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
 const look = p => S.logos[p] || { s: 0, c: 0, img: "" };
@@ -106,7 +106,7 @@ function row(x) {
   }
   if (isRecent(x)) {
     return h("li", null, button("pick", x.key, { ...base, class: `row ${tint(x.project)}` }, face(x, 48),
-      h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, x.project), h("small", null, x.jobs.length > 1 && `세션 ${x.jobs.length}개`), h("time", { "data-ago": x.moved })),
+      h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, x.title || x.project), h("small", null, !isRoutine(x) && x.jobs.length > 1 && `세션 ${x.jobs.length}개`), h("time", { "data-ago": x.moved })),
         h("span", { class: "pv two" }, x.jobs[0].text))));
   }
   const work = isWork(x), side = work ? (x.others ? `외 ${x.others}개` : "") : isClosed(x) ? "" : SHORT[x.kind];
@@ -117,7 +117,8 @@ function row(x) {
       h("span", { class: "pv" }, line))));
 }
 function heading() {
-  if (onRecent()) return S.recent.length ? `최근 7일에 프로젝트 ${S.recent.length}개에서 일했어요` : "최근 7일에 한 작업이 없어요";
+  if (tab === "recent") return S.recent.length ? `최근 7일에 프로젝트 ${S.recent.length}개에서 일했어요` : "최근 7일에 한 작업이 없어요";
+  if (tab === "routine") return S.routines.length ? `최근 7일에 예약 작업 ${S.routines.length}개가 돌았어요` : "최근 7일에 돈 예약 작업이 없어요";
   const n = waiting().length;
   if (off()) return !readClock ? "관제탑을 읽지 못했어요" : `${clock(readClock)}에는 답을 기다리는 일이 ${n}개 있었어요`;
   return n ? `답을 기다리는 일이 ${n}개 있어요` : !S.ready ? "세션을 확인하고 있어요" : S.sure ? "기다리는 일이 없어요" : "빠진 일이 있을 수 있어요";
@@ -127,10 +128,11 @@ function list() {
   return h("nav", { class: "list", "aria-label": "대화 목록" },
     h("div", { class: "top" }, h("span", { class: "pf s34 ct" }, h("i", null, logo(TOWER))), h("b", null, "관제탑")),
     h("div", { class: "tabs", role: "group", "aria-label": "목록 고르기" },
-      button("tab", "wait", { "aria-pressed": String(!onRecent()) }, "기다리는 일", waiting().length > 0 && h("span", { class: "n" }, String(waiting().length))),
-      button("tab", "recent", { "aria-pressed": String(onRecent()) }, "최근 작업")),
+      button("tab", "wait", { "aria-pressed": String(!done()) }, "기다리는 일", waiting().length > 0 && h("span", { class: "n" }, String(waiting().length))),
+      button("tab", "recent", { "aria-pressed": String(tab === "recent") }, "최근 작업"),
+      button("tab", "routine", { "aria-pressed": String(tab === "routine") }, "예약 작업")),
     h("h1", null, heading()),
-    onRecent() ? h("ul", null, S.recent.map(row)) : waitList(later));
+    done() ? h("ul", null, done().map(row)) : waitList(later));
 }
 function waitList(later) {
   return [waiting().length > 0 && h("ul", null, waiting().map(row)),
@@ -230,7 +232,7 @@ function head(x) {
   return h("header", null, !look(x.project).img && h("span", { class: "mark", "aria-hidden": "true" }, logo(look(x.project).s)), backButton(),
     button("logo", "0", { class: "lg", "aria-expanded": String(picker), "aria-label": `${x.project} 로고 바꾸기`, title: "로고 바꾸기" },
       face(x, slim() ? 42 : 56), h("span", { class: "ed" }, icon("edit"))),
-    h("div", null, h("h2", null, x.project), h("p", null, isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
+    h("div", null, h("h2", null, x.title || x.project), h("p", null, isRoutine(x) ? `${x.when ? x.when + ", " : ""}최근 7일에 ${x.jobs.length}번` : isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
     tools);
 }
 /** 날짜마다 나누고, 세션마다 말풍선 하나에 마지막에 한 일을 보인다. */
@@ -242,7 +244,8 @@ function dayName(t) {
 function jobs(x) {
   return x.jobs.map((j, k) => [(k === 0 || dayName(j.at) !== dayName(x.jobs[k - 1].at)) && pill(dayName(j.at)),
     h("div", { class: "msg job" }, h("div", { class: "b" },
-      h("p", { class: "jt" }, h("b", null, j.session || "이름 없는 세션"), h("small", null, j.working && !off() && !S.unsure ? "일하는 중" : clock(new Date(j.at * 1000)))),
+      h("p", { class: "jt" }, h("b", null, isRoutine(x) ? clock(new Date(j.at * 1000)) : j.session || "이름 없는 세션"),
+        h("small", null, j.working && !off() && !S.unsure ? "일하는 중" : !isRoutine(x) && clock(new Date(j.at * 1000)))),
       h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")))]);
 }
 function body(x) {
@@ -264,7 +267,7 @@ function body(x) {
   return out;
 }
 function chat(x) {
-  if (!x && onRecent()) return h("section", { class: "chat empty" }, h("p", { class: "big" }, "아직 보여 줄 작업이 없어요"), h("p", null, "앱에서 지시한 일이 끝나면 여기에 나와요."));
+  if (!x && done()) return h("section", { class: "chat empty" }, h("p", { class: "big" }, "아직 보여 줄 작업이 없어요"), h("p", null, tab === "routine" ? "앱의 예약 작업이 돌면 여기에 나와요." : "앱에서 지시한 일이 끝나면 여기에 나와요."));
   if (!x && !off() && !(S.ready && S.sure)) {
     return h("section", { class: "chat empty" }, h("p", { class: "big" }, heading()), h("p", null, S.ready ? "위에 적은 이유를 보고 앱에서 확인해 주세요." : "잠시만 기다려 주세요."));
   }
@@ -324,7 +327,7 @@ function draw() {
   if (!showChat) { $(".chat")?.remove(); delete seen.chat; }
   if (showList) {
     const plain = x => ({ ...x, moved: 0, questions: 0, background: 0 });
-    part("list", [common, heading(), c?.key, waiting().map(plain), S.works.map(x => [plain(x), Math.floor(x.moved / 60)]), S.closed.map(plain), S.later, S.recent], list, el => {
+    part("list", [common, heading(), c?.key, waiting().map(plain), S.works.map(x => [plain(x), Math.floor(x.moved / 60)]), S.closed.map(plain), S.later, done()], list, el => {
       const old = $(".list"), top = old?.scrollTop || 0;
       if (old) old.replaceWith(el); else main.prepend(el);
       el.scrollTop = top;
@@ -360,7 +363,7 @@ function draw() {
 /** 새로 읽은 것과 쓰던 답을 맞춘다. 답이 끝난 방은 다른 줄을 누를 때까지 붙잡아 둔다. */
 function take(next) {
   const c = chosen();
-  S = { gone: {}, recent: [], ...next };
+  S = { gone: {}, recent: [], routines: [], ...next };
   readAt = performance.now();
   readClock = new Date();
   if (hold) {

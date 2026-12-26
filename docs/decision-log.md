@@ -23,3 +23,4 @@
 - Q19 (차단) 최근 7일에 작업한 프로젝트를 관제탑에 보이기 → 지금 만들고, 왼쪽 목록 위에 "기다리는 일"과 "최근 작업" 탭을 둠. 3단계의 "쉬는 프로젝트의 마지막에 한 일"(W21)을 앞당김 — 답을 기다리는 프로젝트만 나와 무엇을 했는지 볼 수 없었음. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md (2026-12-26)
 - Q20 (차단) 최근 작업 탭의 화면 디자인 → 확정: 위쪽 탭, 프로젝트마다 마지막에 한 일 두 줄, 누르면 날짜로 나눈 세션 말풍선 — 확정한 화면의 색, 로고, 말풍선을 그대로 씀. 적용: design/screen.md, design/mockup-recent.html (2026-12-26)
 - Q21 (차단) 예약 작업만 돌아간 프로젝트를 최근 작업에 넣을지 → 뺌: 사용자가 직접 지시한 세션만 보임 — 매일 도는 예약 작업이 목록 위를 차지하지 않게. 적용: design/data-and-rules.md 11절 (2026-12-26)
+- Q22 (차단) 예약 작업을 따로 보는 탭 → 세 번째 탭 "예약 작업"을 견본대로 확정하고 구현: 예약 작업마다 한 줄, 누르면 돌 때마다의 시각과 결과 — 직접 지시한 일과 섞지 않으면서 결과를 보려고 사용자가 정함. 요구사항 W33으로 더함. 적용: requirements/waiting-list-requirements.md, design/screen.md, design/data-and-rules.md, design/mockup-recent.html (2026-12-26)
