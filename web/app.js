@@ -412,7 +412,7 @@ function chat(x) {
     const team = [...new Set(S.works.map(w => w.project))];
     return h("section", { class: "chat empty" }, !off() && team.length > 0 && h("div", { class: "team" }, team.map(p => h("span", { class: `pf s84 ${tint(p)}` }, h("i", null, art(p))))),
       h("p", { class: "big" }, off() ? "관제탑이 꺼져 있어요" : team.length ? "모두 일하고 있어요" : "쉬고 있어요"),
-      h("p", null, off() ? "앱에서 확인해 주세요." : "하던 일을 계속하면 돼요. 새로 생기고 2분이 지나면 휴대폰으로 알려 드려요."));
+      h("p", null, off() ? "앱에서 확인해 주세요." : "하던 일을 계속하면 돼요. 30분 넘게 답이 없으면 휴대폰으로 알려 드려요."));
   }
   if (isGroup(x)) return groupChat(x);
   return h("section", { class: `chat ${tint(x.project)} ${dim(x) && !off() ? "fade" : ""}` }, head(x), picker && pickerBox(x.project),

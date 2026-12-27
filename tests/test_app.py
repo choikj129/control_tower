@@ -303,6 +303,7 @@ class Phone(Running):
         threading.Thread(target=self.srv.serve_forever, args=(0.02,), daemon=True).start()
         super().setUp()
         self.app.config.update(ntfy_server=f"http://127.0.0.1:{self.srv.server_port}", ntfy_topic="t")
+        self.rows[:] = [row(sid=s, status="waiting") for s in ("s1", "s2")]     # 30분을 기다리는 동안 세션이 열려 있다
 
     def tearDown(self):
         super().tearDown()
@@ -315,7 +316,7 @@ class Phone(Running):
         self.app.clock = lambda: now[0]
         self.app.signal(request("AskUserQuestion", ask("요일은?")), now[0])
         self.app.signal(request("Bash", {"command": "비밀 명령"}, sid="s2"), now[0])
-        now[0] += 119
+        now[0] += 1799
         self.app.tell_phone()
         self.assertEqual(self.got, [])
         now[0] += 2
@@ -331,6 +332,7 @@ class Phone(Running):
         now = [time.time()]
         self.app.clock = lambda: now[0]
         self.app.signal(request("AskUserQuestion", ask("a?")), now[0])
+        now[0] += 1800
         for _ in range(30):
             now[0] += 30
             self.app.tell_phone()
