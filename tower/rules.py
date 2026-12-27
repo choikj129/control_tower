@@ -13,6 +13,7 @@ LEFTOVER = ("question", "closing", "proposal", "failure")     # 세션이 닫혀
 REST = ("closing", "proposal")                   # 차례를 끝내면서 물은 것. 세션이 이미 쉬고 있다
 DAY = 86400
 NOTIFY_AFTER = 120
+REMIND_AFTER = 1800
 WHY_RESTART = "관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요"
 WHY_LONG = "오래 기다려서 이제 앱에서만 답할 수 있어요"
 WHY_KIND = "답은 앱에서 해요"
@@ -58,6 +59,7 @@ class Board:
         self.started_at = None
         self.alive = set()                       # 훅의 연결이 살아 있는 세션. 닫혔을 리 없다
         self.seq = 0
+        self.stopped_at = None                   # 어느 세션이든 마지막으로 차례를 끝낸 때
 
     # --- 저장된 것 되살리기 ---------------------------------------------------
     def restore(self, sessions, items, now):
@@ -70,6 +72,8 @@ class Board:
                 self._set(i, answer_in="app", answer_why=WHY_RESTART)
                 if i.get("answer_state") == "sent":
                     self._set(i, answer_state="failed")
+            if i["state"] == "waiting" and now - max(i["since"], i["notified_at"] or 0) > 3600:
+                self._set(i, reminded=now)       # 꺼져 있는 동안 오래된 것을 켜자마자 다시 알리지 않는다
             if i["state"] == "waiting" and i["kind"] != "decision":
                 i["seen_waiting"] = True         # 꺼져 있는 동안 풀렸으면 첫 상태 읽기에서 지운다
                 if now - i["since"] > 3600 and not i.get("notified_at"):
@@ -164,6 +168,10 @@ class Board:
             read = self._tool_done(s, tool, data, ev.get("tool_response"), now)
         elif name == "Stop":
             self._stop(s, ev, now)
+            self.stopped_at = now
+            for d in self.items.values():        # 다른 도구는 차례가 끝날 때마다 모든 결정 문서를 읽어 새 질문을 알린다
+                if d["kind"] == "decision" and d["state"] == "waiting":
+                    self._set(d, told=True)
         elif name == "StopFailure":
             self._fail(s, ev, now)
         elif name == "Interrupt":
@@ -501,6 +509,9 @@ class Board:
                 turn = s.get("edited", {}).get(key)
                 if not first and turn is not None and turn == (s.get("turn_started_at") or turn):
                     item["by"], item["by_turn"] = s["id"], turn
+            # 다른 도구는 편집 도구로 고칠 때와 차례가 끝날 때만 알린다. 셸로 쓰고 바로 창을 띄운 질문은 알리지 못한다
+            if first or item.get("by") or now - (self.stopped_at or 0) < 10:
+                self._set(item, told=True)
         self.merge()
 
     # --- 합치기 -------------------------------------------------------------------
@@ -587,12 +598,17 @@ class Board:
 
     # --- 알림 ---------------------------------------------------------------------
     def due(self, now):
-        """지금 알려야 하는 항목. 부르는 쪽이 보낸 뒤 notified()를 부른다."""
+        """지금 알려야 하는 항목. 2분에 한 번, 30분에 한 번 더. 부르는 쪽이 보낸 뒤 notified()를 부른다."""
         out = []
         for i in self.waiting():
-            if i["notified_at"] or i["notify_skip"] or now - max(i["since"], i.get("found_at", 0)) < NOTIFY_AFTER:
+            age = now - max(i["since"], i.get("found_at", 0))
+            if age >= REMIND_AFTER and not i.get("reminded") and i["notify_skip"] != "old":
+                out.append(i)                    # 처음에 어느 도구가 알렸든 한 번 더 알린다
                 continue
-            told = i["kind"] == "decision" or self.in_doc(i)
+            if i["notified_at"] or i["notify_skip"] or age < NOTIFY_AFTER:
+                continue
+            docs = [i] if i["kind"] == "decision" else [d for d in self.items.values() if d["merged_into"] == i["key"]]
+            told = docs and all(d.get("told") for d in docs)
             if told and self.other_notifier and i["project"] not in self.loud:
                 self._set(i, notify_skip="other_tool")
                 continue
@@ -601,7 +617,18 @@ class Board:
 
     def notified(self, items, now):
         for i in items:
-            self._set(i, notified_at=now)
+            self._set(i, notified_at=i["notified_at"] or now)
+            self._reminded(i, now)
+
+    def not_notified(self, items, now):
+        """세 번 보내지 못했다. 이번 알림은 그만둔다."""
+        for i in items:
+            self._set(i, notify_skip=i["notify_skip"] or "failed")
+            self._reminded(i, now)
+
+    def _reminded(self, i, now):
+        if now - max(i["since"], i.get("found_at", 0)) >= REMIND_AFTER:
+            self._set(i, reminded=now)
 
     # --- 정리 ---------------------------------------------------------------------
     def sweep(self, now):

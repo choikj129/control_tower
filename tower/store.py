@@ -28,7 +28,7 @@ SESSION_MORE = ["host_id", "desktop", "edited", "now_cwd", "asked_at", "did", "d
 ITEM = ["key", "kind", "project", "session_id", "title", "detail", "questions", "doc_path", "doc_no", "merged_into", "since",
         "urgent", "answer_in", "answer_why", "answer_state", "answered_in", "state", "gone_at", "gone_why", "notified_at",
         "notify_skip"]
-ITEM_MORE = ["content", "settled"]
+ITEM_MORE = ["content", "settled", "told", "reminded"]
 JSON_COLUMNS = ("detail", "questions")
 SYMBOLS, COLORS = 12, 8
 MAX_IMAGE = 512 * 1024

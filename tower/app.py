@@ -241,8 +241,7 @@ class App:
                 return
             self.notify_failed = True
             with self.lock:
-                for i in due:
-                    self.board._set(i, notify_skip="failed")
+                self.board.not_notified(due, now)
                 self._save()
         else:
             self.notify_failed = False

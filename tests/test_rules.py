@@ -389,7 +389,21 @@ class MergeByText(Base):
 
     def test_same(self):
         self.assertEqual(self.both("마무리 질문에 웹에서 답하면 세션에 어떻게 전할지", "마무리 질문에 웹에서 답하면 그 답을 세션에 어떻게 전할까요? 설명이 이어진다."), ["question"])
-        self.assertEqual(self.b.due(T0 + 1000), [])           # 결정 문서의 알림이 이미 나가므로 또 알리지 않는다
+        due = self.b.due(T0 + 130)               # 셸로 쓰고 바로 물어 다른 도구가 알리지 못했다(2026-12-27에 실제로 있던 일)
+        self.assertEqual([i["kind"] for i in due], ["question"])
+
+    def test_same_after_stop(self):
+        """차례가 끝나면 다른 도구가 알리므로 관제탑은 알리지 않는다. 문서를 늦게 읽어도 같다"""
+        for late in (False, True):
+            self.b = Board()
+            self.b.doc(self.DOC, "workout_coach", doc(), T0, first=True)
+            self.feed(ev("UserPromptSubmit", prompt="해 줘"))
+            if late:
+                self.feed(ev("Stop"), at=T0 + 3)
+            self.b.doc(self.DOC, "workout_coach", doc((25, "정할 것")), T0 + 4)
+            if not late:
+                self.feed(ev("Stop"), at=T0 + 5)
+            self.assertEqual(self.b.due(T0 + 1000), [], late)
 
     def test_other(self):
         self.assertEqual(self.both("마무리 질문에 웹에서 답하면 세션에 어떻게 전할지", "마무리 질문의 말풍선은 얼마나 넓힐까요?"), ["question", "decision"])
@@ -408,6 +422,33 @@ class Notify(Base):
         self.b.notified(due, T0 + 121)
         self.assertEqual(self.b.due(T0 + 500), [])
 
+    def test_thirty_minutes(self):
+        """W36: 30분이 지나도 답이 없으면 한 번 더 알리고 그만둔다"""
+        self.feed(request("AskUserQuestion", ask("a?")))
+        self.b.notified(self.b.due(T0 + 121), T0 + 121)
+        self.assertEqual(self.b.due(T0 + 1799), [])
+        due = self.b.due(T0 + 1801)
+        self.assertEqual(notify.words(notify.count(due)), "workout_coach: 선택 질문 1건")
+        n = Board()                              # 다시 켜도 한 번이다
+        self.b.notified(due, T0 + 1801)
+        n.restore([dict(s) for s in self.b.sessions.values()], [dict(i) for i in self.b.items.values()], T0 + 1900)
+        self.assertEqual(self.b.due(T0 + 9000) + n.due(T0 + 9000), [])
+
+    def test_thirty_minutes_told_by_other_tool(self):
+        self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "x")), T0)
+        self.feed(ev("Stop"), at=T0 + 5)
+        self.assertEqual(self.b.due(T0 + 1000), [])
+        self.assertEqual([i["kind"] for i in self.b.due(T0 + 1801)], ["decision"])
+
+    def test_thirty_minutes_failed(self):
+        self.feed(request("AskUserQuestion", ask("a?")))
+        self.b.not_notified(self.b.due(T0 + 121), T0 + 121)
+        self.assertEqual(self.b.due(T0 + 500), [])
+        due = self.b.due(T0 + 1801)
+        self.assertEqual(len(due), 1)
+        self.b.not_notified(due, T0 + 1801)
+        self.assertEqual(self.b.due(T0 + 1900), [])
+
     def test_answered_before(self):
         q = ask("요일?")
         self.feed(request("AskUserQuestion", q))
@@ -422,7 +463,8 @@ class Notify(Base):
     def test_decision_told_by_other_tool(self):
         self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "x")), T0)
         self.b.doc("C:\\project\\ai_capabilities\\docs\\decision.md", "ai_capabilities", doc((1, "x")), T0)
-        self.assertEqual([i["project"] for i in self.b.due(T0 + 1e9)], ["ai_capabilities"])
+        self.feed(ev("Stop"), at=T0 + 5)
+        self.assertEqual([i["project"] for i in self.b.due(T0 + 1000)], ["ai_capabilities"])
 
     def test_merged_not_told(self):
         m = Merge()
