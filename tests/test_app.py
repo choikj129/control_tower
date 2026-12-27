@@ -138,6 +138,17 @@ class Access(Running):
         self.assertEqual((code, r.getheader("Content-Type")), (200, "image/svg+xml"))
         self.assertTrue(body.startswith(b"<svg"))
 
+    def test_installable(self):
+        """W36: 앱 정보 파일과 아이콘을 돌려준다. 다른 화면 파일처럼 쿠키가 있어야 한다"""
+        self.assertIn(b'<link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials">', self.page("GET", "/")[1])
+        code, body, _ = self.page("GET", "/app.webmanifest")
+        app = json.loads(body)
+        self.assertEqual((code, app["name"], app["start_url"], app["display"]), (200, "관제탑", "/", "standalone"))
+        self.assertEqual([i["sizes"] for i in app["icons"]], ["192x192", "512x512"])
+        for path in ["/app.webmanifest"] + [i["src"] for i in app["icons"]]:
+            self.assertEqual(self.page("GET", path)[0], 200)
+            self.assertEqual(self.page("GET", path, Cookie="")[0], 403)
+
     def test_only_loopback(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
 

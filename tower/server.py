@@ -17,7 +17,8 @@ from .store import LOGO_NAME
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
-          "/icon.svg": ("icon.svg", "image/svg+xml")}
+          "/icon.svg": ("icon.svg", "image/svg+xml"), "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
+          "/icon-192.png": ("icon-192.png", "image/png"), "/icon-512.png": ("icon-512.png", "image/png")}
 MAX_HOOK, MAX_PAGE = 32 * 1024 * 1024, 1024 * 1024
 COOKIE = "tower"
 log = logging.getLogger("tower")
