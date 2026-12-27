@@ -79,6 +79,9 @@ const done = () => tab === "recent" ? S.recent : tab === "routine" ? S.routines 
 const chosen = () => done() ? done().find(x => x.key === sel) || null
   : rooms().find(x => x.key === sel) || (slim() || blank ? null : waiting()[0] || null);
 const unpicked = () => !chosen() && (done() || (blank ? waiting() : [])).length > 0;       // 탭을 옮긴 뒤 아직 고르지 않음
+let talk = null, keep = "";                         // 펼친 대화 {room, sid, until, more, open, items, state}. keep은 그린 뒤 스크롤을 맞출 곳
+const talkJob = x => x.jobs.findIndex(j => j.sid === talk.sid);
+const talking = x => !!x && talk?.room === x.key && (!x.jobs || talkJob(x) >= 0);
 const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRoutine = x => x.key.startsWith("routine:"), isRecent = x => x.key.startsWith("recent:") || isRoutine(x);
 const unsure = x => !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
 const dim = x => isGroup(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
@@ -264,7 +267,10 @@ function bar(x) {
 // --- 대화방 --------------------------------------------------------------------
 const pill = (...kids) => h("p", { class: "pill" }, kids);
 const say = (x, ...kids) => h("div", { class: "msg" }, face(x, 32), h("div", { class: "b" }, kids));
-const backButton = () => slim() && button("back", "0", { class: "back", "aria-label": "목록으로" }, icon("back"));
+const inTalk = x => isRecent(x) && talking(x);        // 최근 작업에서 세션 하나의 대화를 보는 중
+const talkBar = j => h("footer", null, h("div", { class: "bar" }, h("span", null, "이어서 지시하려면 앱에서 해요"), button("job", j, { class: "go" }, chosen().jobs[j].link ? "앱에서 열기" : "이름과 폴더 복사")));
+const talkName = (x, j) => isRoutine(x) || !j.session ? `${dayName(j.at)} ${clock(new Date(j.at * 1000))}` : j.session;
+const backButton = () => chosen() && inTalk(chosen()) ? button("untalk", "0", { class: "back", "aria-label": "작업 목록으로" }, icon("back")) : slim() && button("back", "0", { class: "back", "aria-label": "목록으로" }, icon("back"));
 
 const background = x => x.background || "함께 온 설명이 없어요.";
 function pickerBox(p) {
@@ -295,7 +301,7 @@ function head(x) {
   return h("header", null, !look(x.project).img && h("span", { class: "mark", "aria-hidden": "true" }, logo(look(x.project).s)), backButton(),
     button("logo", "0", { class: "lg", "aria-expanded": String(picker), "aria-label": `${x.project} 로고 바꾸기`, title: "로고 바꾸기" },
       face(x, slim() ? 42 : 56), h("span", { class: "ed" }, icon("edit"))),
-    h("div", null, h("h2", null, x.title || x.project), h("p", null, isRoutine(x) ? `${x.when ? x.when + ", " : ""}최근 7일에 ${x.jobs.length}번` : isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
+    h("div", null, h("h2", null, x.title || x.project), h("p", null, inTalk(x) ? talkName(x, x.jobs[talkJob(x)]) : isRoutine(x) ? `${x.when ? x.when + ", " : ""}최근 7일에 ${x.jobs.length}번` : isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
     tools);
 }
 /** 날짜마다 나누고, 세션마다 말풍선 하나에 마지막에 한 일을 보인다. 채팅 앱처럼 최신이 맨 아래다. */
@@ -309,11 +315,76 @@ function jobs(x) {
   return x.jobs.map((j, k) => [day(j) !== day(x.jobs[k + 1]) && pill(day(j)),
     h("div", { class: "msg job" }, h("div", { class: "b" },
       !isRoutine(x) && h("p", { class: "jt" }, j.session || "이름 없는 세션"),
-      h("p", { class: "bg" }, j.text), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사")),
+      h("p", { class: "bg" }, j.text), h("div", { class: "jbs" }, button("talk", k, { class: "jo" }, "자세히 보기"), button("job", k, { class: "jo" }, j.link ? "앱에서 열기" : "이름과 폴더 복사"))),
       h("small", { class: "at" }, j.working && !off() && !S.unsure ? "일하는 중" : clock(new Date(j.at * 1000))))]).reverse();
 }
+/** 글에 든 간단한 꾸밈(제목, 목록, 표, 코드, 굵게)만 요소로 바꾼다. 글은 글자로만 들어간다. */
+function inline(line) {
+  return line.replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, "$1").split(/(\*\*[^*]+\*\*|`[^`]+`)/).map(t =>
+    /^\*\*.+\*\*$/.test(t) ? h("b", null, t.slice(2, -2)) : /^`.+`$/.test(t) ? h("kbd", null, t.slice(1, -1)) : t);
+}
+function rich(text) {
+  const out = [], lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*```/.test(l)) {
+      const code = [];
+      while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
+      out.push(h("code", null, code.join("\n")));
+    } else if (/^\s*\|/.test(l)) {
+      const rows = [];
+      for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) if (!/^[\s|:-]+$/.test(lines[i])) rows.push(lines[i].trim().replace(/^\||\|$/g, "").split("|"));
+      i--;
+      out.push(h("div", { class: "tb" }, h("table", null, rows.map((r, k) => h("tr", null, r.map(c => h(k ? "td" : "th", null, inline(c.trim()))))))));
+    } else if (/^#+ /.test(l)) out.push(h("h3", null, inline(l.replace(/^#+ /, ""))));
+    else if (/^\s*[-*] /.test(l)) out.push(h("p", { class: "li" }, inline(l.replace(/^\s*[-*] /, ""))));
+    else if (l.trim()) out.push(h("p", { class: "li no" }, inline(l)));
+  }
+  return h("div", { class: "rt" }, out);
+}
+const stamp = t => h("small", { class: "at" }, clock(new Date(t * 1000)));
+/** 그 질문이나 작업이 나온 지시부터 보인다. 앞의 것은 더 보기를 눌렀을 때만 나온다. */
+function thread(x) {
+  if (talk.state !== "ok") return [pill(talk.state === "wait" ? "대화를 읽고 있어요" : "대화를 읽지 못했어요. 앱에서 확인해 주세요")];
+  const starts = talk.items.map((m, k) => ["me", "auto"].includes(m.who) ? k : -1).filter(k => k >= 0);
+  let at = starts.length - 1;
+  while (at > 0 && talk.items[starts[at]].at > talk.until + 5) at--;
+  const cut = at - talk.more > 0 ? starts[at - talk.more] : 0;
+  let day = "";
+  const out = [cut > 0 ? button("older", x.key, { class: "tk" }, "이전 대화 더 보기") : pill(talk.cut ? "더 앞의 대화는 앱에서 볼 수 있어요" : "대화의 처음이에요")];
+  talk.items.slice(cut).forEach((m, i) => {
+    const k = cut + i, on = talk.open.has(k);
+    if (m.at && dayName(m.at) !== day) out.push(pill(day = dayName(m.at)));
+    if (m.who === "auto") out.push(pill(m.text));
+    if (m.who === "me") out.push(h("div", { class: "msg me talk" }, stamp(m.at), h("div", { class: "b" }, m.text, m.images > 0 && h("p", { class: "aq" }, `사진 ${m.images}장`))));
+    if (m.who === "ask") out.push(h("div", { class: "msg me talk" }, stamp(m.at), h("div", { class: "b" }, h("p", { class: "aq" }, m.text), h("p", { class: "aa" }, m.answer))));
+    if (m.who === "mid") {
+      const work = m.tools ? ` (작업 ${m.tools}번)` : "";
+      out.push(m.texts.length ? button("mid", k, { class: "mid", "aria-expanded": String(on) }, on ? "중간 과정 접기" : "중간 과정 보기" + work) : h("p", { class: "mid" }, `작업 ${m.tools}번`),
+        on && h("div", { class: "mids" }, m.texts.map(rich)));
+    }
+    if (m.who === "ai") out.push(h("div", { class: "msg talk" }, face(x, 32), h("div", { class: "b" }, rich(m.text)), stamp(m.at)));
+  });
+  return out;
+}
+async function openTalk(x, sid, until) {
+  const mine = talk = { room: x.key, sid, until, more: 0, open: new Set(), items: [], state: "wait" };
+  keep = isRecent(x) ? "top" : "under";
+  draw();
+  try {
+    const r = await fetch("/talk?session=" + encodeURIComponent(sid), { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(r.status);
+    const got = await r.json();
+    Object.assign(mine, { items: got.items, cut: got.more, state: got.items.length ? "ok" : "bad" });
+  } catch {
+    mine.state = "bad";
+  }
+  if (talk !== mine) return;
+  keep = isRecent(x) ? "top" : "under";
+  draw();
+}
 function body(x) {
-  if (isRecent(x)) return jobs(x);
+  if (isRecent(x)) return talking(x) ? thread(x) : jobs(x);
   if (isWork(x)) {
     return [dim(x) ? pill("움직인 지는 몰라요") : h("p", { class: "pill", "data-moved": x.moved }),
       x.said && h("div", { class: "msg me" }, h("div", { class: "b" }, x.said)),
@@ -321,6 +392,7 @@ function body(x) {
   }
   const st = RESULT[status(x)] ? status(x) : !can(x) && touched(x) ? "already" : "", ask = !st && can(x);
   const out = [isClosed(x) ? pill("답하지 않은 채 세션이 닫혔어요") : h("p", { class: "pill", "data-waited": x.since, "data-held": x === hold })];
+  if (x.sid) out.unshift(talking(x) ? [thread(x), button("talk", x.key, { class: "tk" }, "대화 접기")] : button("talk", x.key, { class: "tk" }, "자세히 보기"));
   if (opened.has(x.key)) out.push(say(x, h("p", { class: "bg" }, background(x))));
   x.questions.forEach((q, k) => out.push(say(x, ask ? form(x, q, k) : [h("p", { class: "q" }, q.question), k === 0 && x.code && h("code", null, x.code),
     !st && q.options.length > 0 && h("ul", { class: "opts" }, q.options.map(o => h("li", { class: o.recommended ? "rec" : null }, h("span", null, o.label, o.description && h("small", null, o.description)), o.recommended && h("em", null, "권장"))))])));
@@ -344,7 +416,7 @@ function chat(x) {
   }
   if (isGroup(x)) return groupChat(x);
   return h("section", { class: `chat ${tint(x.project)} ${dim(x) && !off() ? "fade" : ""}` }, head(x), picker && pickerBox(x.project),
-    h("div", { class: "log" }, h("div", { class: "in" }, body(x))), !isWork(x) && !isRecent(x) && bar(x));
+    h("div", { class: "log" }, h("div", { class: "in" }, body(x))), inTalk(x) ? talkBar(talkJob(x)) : !isWork(x) && !isRecent(x) && bar(x));
 }
 
 // --- 그리기 --------------------------------------------------------------------
@@ -402,12 +474,14 @@ function draw() {
     const a = c && answers.get(c.key);
     const mineNow = a && [a.st, a.msg, a.retry, a.q.map(q => [q.own, [...q.on]])];
     const quiet = c && isWork(c) ? { ...c, moved: Math.floor(c.moved / 60) } : c;
-    part("chat", [common, quiet, c === hold, c && opened.has(c.key), picker, sending, mineNow, unpicked(), !c && [...new Set(S.works.map(w => w.project))]], () => chat(c), el => {
-      const old = $(".chat"), same = draw.key === c?.key, log = $(".log"), top = log?.scrollTop || 0;
+    part("chat", [common, talking(c) && [talk.sid, talk.more, talk.state, [...talk.open]], quiet, c === hold, c && opened.has(c.key), picker, sending, mineNow, unpicked(), !c && [...new Set(S.works.map(w => w.project))]], () => chat(c), el => {
+      const old = $(".chat"), same = draw.key === c?.key, log = $(".log"), top = log?.scrollTop || 0, under = log ? log.scrollHeight - top : 0;
       const end = c && isRecent(c) && (!same || !log || log.scrollHeight - top - log.clientHeight < 40);      // 처음 열었거나 맨 아래를 보고 있었다
       if (enter) el.classList.add("enter");
       if (old) old.replaceWith(el); else main.append(el);
       if ((same || end) && $(".log")) $(".log").scrollTop = end || RESULT[c && status(c)] ? 1e6 : top;
+      if (keep && $(".log")) $(".log").scrollTop = keep === "end" ? 1e6 : keep === "top" ? 0 : keep === "stay" ? top : $(".log").scrollHeight - under;
+      keep = "";
       draw.key = c?.key;
     });
   }
@@ -566,6 +640,7 @@ document.addEventListener("click", e => {
   if (act === "pick" || act === "back") {
     picker = false;
     if (hold && hold.key !== id) hold = null;
+    if (talk?.room !== id || isRecent(c)) talk = null;
     enter = act === "pick" && c?.key !== id;
     sel = act === "pick" ? id : null;
     if (sel) blank = false;
@@ -573,6 +648,7 @@ document.addEventListener("click", e => {
   }
   if (act === "tab") {
     if (id === tab) return;
+    talk = null;
     blank = true;
     picker = false;
     hold = sel = null;
@@ -580,6 +656,21 @@ document.addEventListener("click", e => {
     return draw();
   }
   if (!c) return;
+  if (act === "talk") {
+    sel = c.key;
+    if (isRecent(c)) return openTalk(c, c.jobs[id].sid, c.jobs[id].at);
+    if (!talking(c)) return openTalk(c, c.sid, c.since);
+    talk = null;
+    keep = "under";
+    return draw();
+  }
+  if (act === "untalk") { talk = null; keep = "end"; return draw(); }
+  if (act === "older") { talk.more += 3; keep = "under"; return draw(); }
+  if (act === "mid") {
+    if (!talk.open.delete(+id)) talk.open.add(+id);
+    keep = "stay";
+    return draw();
+  }
   if (act === "job") {
     const j = c.jobs[id];
     if (!j.link) return copyPlace(j);

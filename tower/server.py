@@ -119,6 +119,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, (WEB / name).read_bytes(), kind)
         if url.path == "/state":
             return self.reply(200, self.app.view())
+        if url.path == "/talk":
+            found = self.app.talk(parse_qs(url.query).get("session", [""])[0])
+            return self.reply(200, found) if found else self.refuse(404, "읽을 수 없는 대화")
         name = url.path.removeprefix("/logo/")
         if url.path.startswith("/logo/") and LOGO_NAME.match(name):
             try:

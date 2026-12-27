@@ -93,7 +93,7 @@ def _all(sessions, old):
             continue
         new = s if (s.get("did_at") or 0) >= (p.get("did_at") or 0) else p
         both = {k: s.get(k) or p.get(k) or "" for k in ("name", "cwd", "last_prompt", "task")}
-        yield {**both, "project": s.get("project") or project_of(both["cwd"]), "working": s.get("state") == "working",
+        yield {**both, "sid": sid, "project": s.get("project") or project_of(both["cwd"]), "working": s.get("state") == "working",
                "asked": max(s.get("asked_at") or 0, p.get("asked_at") or 0), "ran": max(s.get("ran_at") or 0, p.get("ran_at") or 0),
                "did": plain(new.get("did")), "did_at": new.get("did_at") or 0, "moved": s.get("moved_at") or 0,
                "link": link(s.get("host_id"))}
@@ -117,7 +117,7 @@ def rooms(sessions, old, now):
             continue
         at = s["did_at"] or s["asked"]
         by.setdefault(_project(s["project"]), []).append({
-            "session": s["name"], "cwd": s["cwd"], "at": at, "working": s["working"], "link": s["link"],
+            "sid": s["sid"], "session": s["name"], "cwd": s["cwd"], "at": at, "working": s["working"], "link": s["link"],
             "moved": max(at, s["moved"] if s["working"] else 0),
             "text": s["did"] or (f"마지막 지시: {s['last_prompt']}" if s["last_prompt"] else "끝낸 일이 아직 없어요")})
     return sorted((_group("recent:" + p, p, jobs) for p, jobs in by.items()), key=lambda r: -r["moved"])
@@ -131,7 +131,7 @@ def routines(sessions, old, now):
             continue
         ended = s["did"] and s["did_at"] >= s["ran"]
         by.setdefault(s["task"], []).append((s, {
-            "session": s["name"], "cwd": s["cwd"], "at": s["ran"], "moved": s["ran"], "working": s["working"], "link": s["link"],
+            "sid": s["sid"], "session": s["name"], "cwd": s["cwd"], "at": s["ran"], "moved": s["ran"], "working": s["working"], "link": s["link"],
             "text": s["did"] if ended else "지금 돌고 있어요" if s["working"] else "끝낸 기록이 없어요. 앱에서 확인해 주세요"}))
     out = []
     for task, runs in by.items():

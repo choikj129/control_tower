@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import answer, notify, recent, watch
+from . import answer, notify, recent, talk, watch
 from .rules import DAY, KIND_NAME, REST, WHY_DOC, WHY_KIND, WHY_LONG, WHY_RESTART, WHY_UNREAD, Board, digest, why_only
 from .store import Store
 from .text import clean
@@ -292,7 +292,18 @@ class App:
                 "questions": i["questions"] or [{"question": i["title"], "header": "", "multi": False, "options": []}],
                 "answer_in": where, "why": why, "answer_state": i["answer_state"], "state": i["state"],
                 "gone_at": i["gone_at"], "doc_path": i["doc_path"], "doc_no": i["doc_no"], "hash": view_hash(i),
-                "link": recent.link(host)}
+                "sid": i["session_id"] or i.get("by") or "", "link": recent.link(host)}
+
+    def talk(self, sid):
+        """자세히 보기(W35). 화면에 나온 적이 있는 세션만, 누를 때 읽는다. 읽지 못하면 None."""
+        with self.lock:
+            known = sid in self.board.sessions or sid in self.old_jobs
+        try:
+            path = talk.find(self.transcripts, sid) if known and self.transcripts else None
+            return clean(talk.read(path)) if path else None
+        except Exception as e:
+            log.warning("대화 기록 읽기 오류: %s", type(e).__name__)
+            return None
 
     def _alerts(self, now):
         b, out = self.board, []

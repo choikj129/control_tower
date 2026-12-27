@@ -73,6 +73,15 @@ code.ko{font:inherit;font-size:14.500px}
 /* 답을 기다리는 방의 말풍선은 넓게 쓴다 */
 .live .in{grid-template-columns:minmax(0,1fr)}.live .msg:not(.me,.job,.who) .b{min-width:0;max-width:min(680px,100%)}.live .msg:not(.me,.job,.who) .b:is(:has(.opts),:has(.ch)){width:680px}
 .live .job{gap:7px}.job .b{min-width:0;max-width:100%;display:grid;gap:4px}.jt{font-weight:700;font-size:16px;letter-spacing:-.01em}.at{flex:none;padding-bottom:3px;font-size:12.500px;color:#50535b;white-space:nowrap;font-variant-numeric:tabular-nums}.jo{justify-self:start;margin:4px 0 0 -10px;padding:5px 10px;border-radius:14px;font-size:14px;font-weight:600;color:#50535b}.jo:hover{background:var(--soft);color:var(--ink)}
+/* 자세히 보기 */
+.tk{justify-self:center;padding:7px 16px;border-radius:18px;background:#fff;font-size:14px;font-weight:600;color:var(--ink)}.tk:hover{background:#e8eaee}
+.jbs{display:flex;gap:4px;margin:4px 0 0 -10px}.jbs .jo{margin:0}
+.live .talk .b{display:grid;gap:8px}.talk.me .b{white-space:pre-line}.talk .at{align-self:flex-end}.live .msg.talk{gap:7px}.live .talk:not(.me) .b{max-width:min(680px,calc(100% - 100px))}.slim.live .talk:not(.me) .b{max-width:calc(100% - 92px)}
+.rt{display:grid;gap:7px;min-width:0}.rt h3{font-size:15.500px;font-weight:700;margin-top:6px}.rt .li{padding-left:14px;position:relative}.rt .li::before{content:"";position:absolute;left:3px;top:.65em;width:4px;height:4px;border-radius:50%;background:#9a9ea8}.rt .li.no::before{content:none}.rt .li.no{padding-left:0}.rt kbd{font:.92em "Cascadia Code",Consolas,monospace;background:var(--soft);border-radius:5px;padding:1px 5px}
+.rt .tb{overflow-x:auto}.rt table{border-collapse:collapse;font-size:14px}.rt :is(th,td){text-align:left;vertical-align:top;padding:6px 14px 6px 0;border-bottom:1px solid var(--line)}
+.mid{justify-self:start;margin-left:42px;font-size:13px;color:#50535b;padding:3px 10px;border-radius:12px}button.mid:hover{background:#fff}.mids{margin:0 0 4px 52px;padding-left:12px;border-left:2px solid #d5d8de;display:grid;gap:8px;font-size:14px;color:#50535b}
+.slim .mid{margin-left:0}.slim .mids{margin-left:10px}
+.talk .aq{font-size:13px;opacity:.85}.talk .aa{font-weight:600}
 /* 색 짝과 로고 크기 */
 .c0{--t:var(--t0);--f:var(--f0)}.c1{--t:var(--t1);--f:var(--f1)}.c2{--t:var(--t2);--f:var(--f2)}.c3{--t:var(--t3);--f:var(--f3)}.c4{--t:var(--t4);--f:var(--f4)}.c5{--t:var(--t5);--f:var(--f5)}.c6{--t:var(--t6);--f:var(--f6)}.c7{--t:var(--t7);--f:var(--f7)}.ct{--t:var(--ink);--f:#fff}
 /* 내 이미지: 색은 app.js가 이미지마다 규칙 하나로 넣는다 */
