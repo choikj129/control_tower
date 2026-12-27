@@ -320,7 +320,42 @@ class Merge(Base):
         self.assertEqual(self.kinds(), ["question"])
         self.assertTrue(self.b.in_doc(self.b.waiting()[0]))
         self.feed(done("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 3)
+        self.assertEqual(self.kinds(), [])       # 세션이 문서에 옮겨 적을 때까지 숨긴다
+        self.feed(ev("Stop"), at=T0 + 9)
         self.assertEqual(self.kinds(), ["decision"])
+
+    def test_answered_three(self):
+        """창 하나로 물은 결정 셋에 답하면 셋으로 갈라져 나오지 않는다. 문서는 셸로 썼고 처음 시각은 틀렸다(2026-12-27에 실제로 있던 일)"""
+        qs = ((1, "경력 사례 후보를 얼마나 자주 자동으로 만들지"), (2, "이력서에 있는 기존 회사 경력도 사례로 옮길지"), (3, "기획대로 노션과 예약 작업을 바꿀지"))
+        asked = ask("개발 노트를 '기록'과 '사례'로 나누는 기획서를 썼습니다. 이대로 노션과 예약 작업을 바꿀까요?",
+                    "경력 사례 후보를 얼마나 자주 자동으로 만들까요? 지금은 매월 1일에 이력서용 성과를 정리하는 예약 작업이 있습니다.",
+                    "이력서와 포트폴리오에 있는 기존 회사 경력(큐 분산, DB 락 개선 등)도 사례로 옮길까요?")
+        self.start()
+        self.b.doc(self.PATH, "workout_coach", doc(*qs), T0 + 1)
+        self.assertEqual({i["since"] for i in self.b.waiting()}, {T0 + 1})        # 적힌 시각이 아니라 본 때부터 센다
+        self.feed(request("AskUserQuestion", asked), at=T0 + 20)
+        self.assertEqual(self.kinds(), ["question"])
+        self.feed(done("AskUserQuestion", asked), at=T0 + 100)
+        self.b.agents([row(status="busy")], T0 + 110, T0 + 110)
+        self.b.doc(self.PATH, "workout_coach", doc(*qs), T0 + 120)
+        self.assertEqual(self.kinds(), [])
+        self.b.doc(self.PATH, "workout_coach", doc(qs[1]), T0 + 130)              # 하나를 빠뜨리고 끝냈다
+        self.feed(ev("Stop"), at=T0 + 140)
+        self.assertEqual([i["title"] for i in self.b.waiting()], [qs[1][1]])
+
+    def test_answered_then_lost(self):
+        """답한 뒤 세션이 멈추거나 닫히거나 상태를 모르면 결정 항목을 다시 보인다"""
+        for n, end in enumerate((lambda b, t: b.handle(ev("StopFailure", error="x"), t), lambda b, t: b.handle(ev("Interrupt"), t),
+                                 lambda b, t: b.close("s1", t), lambda b, t: b.agents([row(status="idle")], t, t),
+                                 lambda b, t: [b.agents_failed("x", t) for _ in range(3)])):
+            self.b = Board()
+            self.start()
+            self.write_doc((1, "시작 요일"))
+            self.feed(request("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 2)
+            self.feed(done("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 3)
+            self.assertNotIn("decision", self.kinds(), n)
+            end(self.b, T0 + 60)
+            self.assertIn("decision", self.kinds(), n)
 
     def test_other_count(self):
         self.start()

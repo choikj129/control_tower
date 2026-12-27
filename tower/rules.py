@@ -110,6 +110,15 @@ class Board:
             return
         self._set(item, state="gone", gone_at=now, gone_why=why, answered_in=answered or item.get("answered_in", ""),
                   merged_into="")
+        for d in self.items.values():
+            if d["merged_into"] == item["key"]:  # 답은 받았고 세션이 문서에 옮겨 적기 전이다. 이번 차례가 끝날 때까지 숨긴다
+                self._set(d, merged_into="", settled=item["session_id"] if why in ("answered", "new_prompt", "status") else "")
+
+    def _unsettle(self, sid):
+        """차례가 끝났는데도 문서에 답이 없으면 결정 항목을 다시 보인다."""
+        for d in self.items.values():
+            if d.get("settled") == sid:
+                self._set(d, settled="")
 
     # --- 세션 -----------------------------------------------------------------
     def session(self, sid, cwd="", now=None):
@@ -161,6 +170,7 @@ class Board:
             self._state(s, "resting")
             for i in self._of(sid, "permission", "question", "unknown"):
                 self._gone(i, now, "interrupt", "app")
+            self._unsettle(sid)
         elif name == "SessionEnd":
             self.close(sid, now)
         self.merge()
@@ -296,6 +306,7 @@ class Board:
     def _stop(self, s, ev, now):
         busy = bool(ev.get("background_tasks"))
         self._state(s, "working" if busy else "resting")
+        self._unsettle(s["id"])
         for i in self._of(s["id"], "permission", "question", "unknown"):
             self._gone(i, now, "turn_ended")
         wrap = s.get("wrap")
@@ -332,6 +343,7 @@ class Board:
 
     def _fail(self, s, ev, now):
         self._state(s, "resting")
+        self._unsettle(s["id"])
         for i in self._of(s["id"], "permission", "question", "unknown", "failure"):
             self._gone(i, now, "turn_ended")
         error = str(ev.get("error") or "")
@@ -344,6 +356,7 @@ class Board:
         if not s:
             return
         self._state(s, "ended")
+        self._unsettle(sid)
         s["wait_unknown"] = None
         for i in self._of(sid):
             if i["kind"] in LEFTOVER:
@@ -416,6 +429,8 @@ class Board:
             if s.get("busy_seen") is None:
                 s["busy_seen"] = asked_at
         elif status == "idle":
+            if asked_at - (s.get("heard_at") or 0) > 5:      # 새 지시 직후에는 상태가 늦게 바뀐다
+                self._unsettle(sid)
             began, quiet = s.get("busy_seen"), False
             if began is not None and (s.get("heard_at") or 0) < began and s.get("desktop"):
                 # 일하는 것을 본 뒤 쉬는 것까지 봤는데 훅이 하나도 없었다. 한 번 더 보고 정한다
@@ -474,8 +489,9 @@ class Board:
             if old and old["state"] == "waiting":
                 self._set(old, **fields)
                 continue
+            # 켜져 있는 동안 올라온 것은 본 때부터 센다. 세션이 적은 시각은 틀릴 수 있다. 켤 때 이미 있던 것만 적힌 시각을 쓴다
             # 날짜만 있으면 0시로 읽힌다. 오늘 만든 것이면 지금부터 센다
-            made = q["made"] if q["made"] and q["made"] <= now - (DAY if q["day_only"] else 0) else now
+            made = q["made"] if first and q["made"] and q["made"] <= now - (DAY if q["day_only"] else 0) else now
             item = self._add(made, "decision", project, "", q["title"], q["raw"], key=k, doc_path=str(path), doc_no=no)
             self._set(item, **fields)
             if first and now - made > 3600:
@@ -515,7 +531,8 @@ class Board:
     # --- 보여 줄 것 -----------------------------------------------------------------
     def waiting(self):
         """지금 답할 것. 순서: 급함, 종류, 오래된 것."""
-        now_items = [i for i in self.items.values() if i["state"] == "waiting" and i["kind"] in NOW_KINDS and not i["merged_into"]]
+        now_items = [i for i in self.items.values() if i["state"] == "waiting" and i["kind"] in NOW_KINDS and not i["merged_into"]
+                     and (not i.get("settled") or self.unsure())]        # 세션 상태를 모르면 숨기지 않는다
         return sorted(now_items, key=lambda i: (not i["urgent"], NOW_KINDS[i["kind"]], i["since"], i["key"]))
 
     def risky_doc(self, item):
