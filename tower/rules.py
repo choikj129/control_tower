@@ -12,7 +12,7 @@ KIND_NAME = {"permission": "권한 요청", "question": "선택 질문", "unknow
 LEFTOVER = ("question", "closing", "proposal", "failure")     # 세션이 닫혀도 남기는 것
 REST = ("closing", "proposal")                   # 차례를 끝내면서 물은 것. 세션이 이미 쉬고 있다
 DAY = 86400
-NOTIFY_AFTER = 120
+NOTIFY_AFTER = 1800
 WHY_RESTART = "관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요"
 WHY_LONG = "오래 기다려서 이제 앱에서만 답할 수 있어요"
 WHY_KIND = "답은 앱에서 해요"
@@ -44,10 +44,8 @@ def norm(path):
 class Board:
     """세션과 항목을 들고 있다가 신호가 올 때마다 규칙대로 바꾼다. 바뀐 것은 dirty에 모인다."""
 
-    def __init__(self, root="C:\\project", other_notifier=True, loud_projects=("ai_capabilities",)):
+    def __init__(self, root="C:\\project"):
         self.root = root
-        self.other_notifier = other_notifier     # 결정 문서의 새 질문을 이미 알리는 도구가 있나
-        self.loud = set(loud_projects)           # 그 도구가 알리지 않는 프로젝트
         self.sessions, self.items = {}, {}
         self.docs = {}                           # 경로 -> {project, assumptions, error}
         self.source = {}                         # 이름 -> {ok_at, fail_at, why, fails}
@@ -70,10 +68,10 @@ class Board:
                 self._set(i, answer_in="app", answer_why=WHY_RESTART)
                 if i.get("answer_state") == "sent":
                     self._set(i, answer_state="failed")
+            if i["state"] == "waiting" and now - i["since"] > 3600 and not i.get("notified_at"):
+                self._set(i, notify_skip="old")  # 꺼져 있는 동안 오래된 것을 켜자마자 알리지 않는다
             if i["state"] == "waiting" and i["kind"] != "decision":
                 i["seen_waiting"] = True         # 꺼져 있는 동안 풀렸으면 첫 상태 읽기에서 지운다
-                if now - i["since"] > 3600 and not i.get("notified_at"):
-                    self._set(i, notify_skip="old")
 
     @staticmethod
     def _blank(sid):
@@ -588,20 +586,17 @@ class Board:
     # --- 알림 ---------------------------------------------------------------------
     def due(self, now):
         """지금 알려야 하는 항목. 부르는 쪽이 보낸 뒤 notified()를 부른다."""
-        out = []
-        for i in self.waiting():
-            if i["notified_at"] or i["notify_skip"] or now - max(i["since"], i.get("found_at", 0)) < NOTIFY_AFTER:
-                continue
-            told = i["kind"] == "decision" or self.in_doc(i)
-            if told and self.other_notifier and i["project"] not in self.loud:
-                self._set(i, notify_skip="other_tool")
-                continue
-            out.append(i)
-        return out
+        return [i for i in self.waiting() if not i["notified_at"] and not i["notify_skip"]
+                and now - max(i["since"], i.get("found_at", 0)) >= NOTIFY_AFTER]
 
     def notified(self, items, now):
         for i in items:
             self._set(i, notified_at=now)
+
+    def not_notified(self, items):
+        """세 번 보내지 못했다. 그만둔다."""
+        for i in items:
+            self._set(i, notify_skip="failed")
 
     # --- 정리 ---------------------------------------------------------------------
     def sweep(self, now):

@@ -1,5 +1,5 @@
 """휴대폰 알림(ntfy). 이 프로그램에서 밖으로 나가는 요청은 여기 하나뿐이다.
-프로젝트 이름, 종류, 건수만 받는다. 질문이나 지시의 글은 받지 않는다."""
+프로젝트 이름, 종류, 질문의 제목만 보낸다. 제목은 항목을 만들 때 비밀값을 가린 것이다. 배경, 선택지, 명령, 지시는 보내지 않는다."""
 import json
 import urllib.request
 
@@ -10,26 +10,25 @@ class NotSent(Exception):
     pass
 
 
-def count(items):
-    """항목 목록을 (프로젝트, 종류, 건수)로 센다."""
-    out = {}
-    for i in items:
-        out[i["project"], i["kind"]] = out.get((i["project"], i["kind"]), 0) + 1
-    return [(p, k, n) for (p, k), n in out.items()]
+def words(items):
+    """(알림 제목, 글)"""
+    def one(i):
+        no = f"Q{i['doc_no']} " if i["doc_no"] else ""
+        more = f" 외 {len(i['questions']) - 1}건" if len(i["questions"] or []) > 1 else ""
+        return no + " ".join(i["title"].split())[:150] + more
+    if len(items) == 1:
+        return f"{KIND_NAME[items[0]['kind']]}: {items[0]['project'][:60]}", one(items[0])
+    lines = [f"[{i['project'][:60]}] {KIND_NAME[i['kind']]}: {one(i)}" for i in items[:8]]
+    if len(items) > 8:
+        lines.append(f"그 밖에 {len(items) - 8}건")
+    return f"답을 기다리는 일 {len(items)}건", "\n".join(lines)
 
 
-def words(counts):
-    by = {}
-    for project, kind, n in counts:
-        by.setdefault(str(project)[:60], []).append(f"{KIND_NAME[kind]} {int(n)}건")
-    return " / ".join(f"{p}: {', '.join(v)}" for p, v in by.items())
-
-
-def send(config, counts):
+def send(config, title, message):
     topic = config.get("ntfy_topic")
     if not topic:
         raise NotSent("알림을 받을 곳이 정해지지 않았어요")
-    body = json.dumps({"topic": topic, "title": "관제탑", "message": words(counts)}, ensure_ascii=False).encode("utf-8")
+    body = json.dumps({"topic": topic, "title": title, "message": message}, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(config.get("ntfy_server") or "https://ntfy.sh", data=body, method="POST",
                                  headers={"Content-Type": "application/json"})
     try:
