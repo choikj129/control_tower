@@ -233,7 +233,7 @@ class App:
             self.notify_try = {"at": 0, "times": 0}
             return
         try:
-            notify.send(self.config, notify.count(due))
+            notify.send(self.config, *notify.words(due))
         except notify.NotSent as e:
             self.notify_try = {"at": now, "times": self.notify_try["times"] + 1}
             log.warning("알림을 보내지 못함: %s", e)

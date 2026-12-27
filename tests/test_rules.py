@@ -389,21 +389,7 @@ class MergeByText(Base):
 
     def test_same(self):
         self.assertEqual(self.both("마무리 질문에 웹에서 답하면 세션에 어떻게 전할지", "마무리 질문에 웹에서 답하면 그 답을 세션에 어떻게 전할까요? 설명이 이어진다."), ["question"])
-        due = self.b.due(T0 + 130)               # 셸로 쓰고 바로 물어 다른 도구가 알리지 못했다(2026-12-27에 실제로 있던 일)
-        self.assertEqual([i["kind"] for i in due], ["question"])
-
-    def test_same_after_stop(self):
-        """차례가 끝나면 다른 도구가 알리므로 관제탑은 알리지 않는다. 문서를 늦게 읽어도 같다"""
-        for late in (False, True):
-            self.b = Board()
-            self.b.doc(self.DOC, "workout_coach", doc(), T0, first=True)
-            self.feed(ev("UserPromptSubmit", prompt="해 줘"))
-            if late:
-                self.feed(ev("Stop"), at=T0 + 3)
-            self.b.doc(self.DOC, "workout_coach", doc((25, "정할 것")), T0 + 4)
-            if not late:
-                self.feed(ev("Stop"), at=T0 + 5)
-            self.assertEqual(self.b.due(T0 + 1000), [], late)
+        self.assertEqual([i["kind"] for i in self.b.due(T0 + 1000)], ["question"])        # 결정과 창의 질문을 한 번에 알린다
 
     def test_other(self):
         self.assertEqual(self.both("마무리 질문에 웹에서 답하면 세션에 어떻게 전할지", "마무리 질문의 말풍선은 얼마나 넓힐까요?"), ["question", "decision"])
@@ -415,10 +401,10 @@ class MergeByText(Base):
 class Notify(Base):
     def test_two_minutes(self):
         """W10"""
-        self.feed(request("AskUserQuestion", ask("비밀 질문?")))
+        self.feed(request("AskUserQuestion", ask("요일을 정할까요?")))
         self.assertEqual(self.b.due(T0 + 119), [])
         due = self.b.due(T0 + 121)
-        self.assertEqual(notify.words(notify.count(due)), "workout_coach: 선택 질문 1건")
+        self.assertEqual(notify.words(due), ("선택 질문: workout_coach", "요일을 정할까요?"))
         self.b.notified(due, T0 + 121)
         self.assertEqual(self.b.due(T0 + 500), [])
 
@@ -428,17 +414,11 @@ class Notify(Base):
         self.b.notified(self.b.due(T0 + 121), T0 + 121)
         self.assertEqual(self.b.due(T0 + 1799), [])
         due = self.b.due(T0 + 1801)
-        self.assertEqual(notify.words(notify.count(due)), "workout_coach: 선택 질문 1건")
+        self.assertEqual(notify.words(due), ("선택 질문: workout_coach (30분 넘게 기다림)", "a?"))
         n = Board()                              # 다시 켜도 한 번이다
         self.b.notified(due, T0 + 1801)
         n.restore([dict(s) for s in self.b.sessions.values()], [dict(i) for i in self.b.items.values()], T0 + 1900)
         self.assertEqual(self.b.due(T0 + 9000) + n.due(T0 + 9000), [])
-
-    def test_thirty_minutes_told_by_other_tool(self):
-        self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "x")), T0)
-        self.feed(ev("Stop"), at=T0 + 5)
-        self.assertEqual(self.b.due(T0 + 1000), [])
-        self.assertEqual([i["kind"] for i in self.b.due(T0 + 1801)], ["decision"])
 
     def test_thirty_minutes_failed(self):
         self.feed(request("AskUserQuestion", ask("a?")))
@@ -458,21 +438,32 @@ class Notify(Base):
     def test_group(self):
         self.feed(request("AskUserQuestion", ask("a?")), request("Bash", {"command": "x"}, sid="s2", cwd=TT),
                   request("Bash", {"command": "y"}, sid="s2", cwd=TT))
-        self.assertEqual(notify.words(notify.count(self.b.due(T0 + 130))), "workout_coach: 선택 질문 1건 / time_tracker: 권한 요청 2건")
+        self.assertEqual(notify.words(self.b.due(T0 + 130))[0], "답을 기다리는 일 3건")
 
-    def test_decision_told_by_other_tool(self):
-        self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "x")), T0)
-        self.b.doc("C:\\project\\ai_capabilities\\docs\\decision.md", "ai_capabilities", doc((1, "x")), T0)
-        self.feed(ev("Stop"), at=T0 + 5)
-        self.assertEqual([i["project"] for i in self.b.due(T0 + 1000)], ["ai_capabilities"])
+    def test_decision(self):
+        """결정 문서의 질문도 관제탑이 알린다(Q28)"""
+        self.b.doc("C:\\project\\a\\docs\\decision.md", "a", doc((1, "정할 것")), T0)
+        self.assertEqual(notify.words(self.b.due(T0 + 130)), ("작업을 막는 결정: a", "Q1 정할 것"))
 
-    def test_merged_not_told(self):
+    def test_merged_once(self):
         m = Merge()
         m.b = self.b
         m.start()
         m.write_doc((1, "시작 요일"))
         self.feed(request("AskUserQuestion", ask("무슨 요일부터?")), at=T0 + 2)
-        self.assertEqual(self.b.due(T0 + 500), [])
+        self.assertEqual([i["kind"] for i in self.b.due(T0 + 500)], ["question"])
+
+    def test_words(self):
+        """질문이 여럿이면 몇 건 더 있는지, 비밀값은 가려서"""
+        self.feed(request("AskUserQuestion", ask("password=hunter2 맞나요?", "둘째?", "셋째?")))
+        title, body = notify.words(self.b.due(T0 + 130))
+        self.assertTrue(body.endswith(" 외 2건"))
+        self.assertNotIn("hunter2", body)
+        for n in range(12):
+            self.feed(request("AskUserQuestion", ask("가" * 900), sid=f"x{n}"))
+        title, body = notify.words(self.b.due(T0 + 130))
+        self.assertEqual(title, "답을 기다리는 일 13건")
+        self.assertLess(len(body.encode("utf-8")), 4096)       # 넘으면 ntfy가 첨부 파일로 바꾼다
 
     def test_restart_not_again(self):
         self.feed(request("AskUserQuestion", ask("a?")))
@@ -586,7 +577,7 @@ class Secrets(unittest.TestCase):
 
     def test_day_only(self):
         """W10: 날짜만 적힌 새 결정도 2분을 기다린다"""
-        self.b = Board(other_notifier=False)
+        self.b = Board()
         now = datetime(2027, 1, 15, 15, 0).timestamp()
         for day in ("2027-01-15", "2027-01-10"):
             parsed = docs.parse(f"## 질문\n### Q{day[-2:]}. 정할 것\n- 상태: 대기 | 생성: {day}\n\n※ 답변:\n")

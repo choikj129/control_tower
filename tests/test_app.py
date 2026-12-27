@@ -310,10 +310,10 @@ class Phone(Running):
         self.srv.server_close()
 
     def test_only_names(self):
-        """WN4, W10: 프로젝트 이름, 종류, 건수만 나간다. 한 번만 보낸다"""
+        """WN4, W10: 프로젝트 이름, 종류, 질문의 제목만 나가고 명령은 나가지 않는다. 한 번만 보낸다"""
         now = [time.time()]
         self.app.clock = lambda: now[0]
-        self.app.signal(request("AskUserQuestion", ask("비밀스러운 질문?")), now[0])
+        self.app.signal(request("AskUserQuestion", ask("요일은?")), now[0])
         self.app.signal(request("Bash", {"command": "비밀 명령"}, sid="s2"), now[0])
         now[0] += 119
         self.app.tell_phone()
@@ -323,7 +323,8 @@ class Phone(Running):
         now[0] += 100
         self.app.tell_phone()
         self.assertEqual([json.loads(g) for g in self.got],
-                         [{"topic": "t", "title": "관제탑", "message": "workout_coach: 선택 질문 1건, 권한 요청 1건"}])
+                         [{"topic": "t", "title": "답을 기다리는 일 2건",
+                           "message": "[workout_coach] 선택 질문: 요일은?\n[workout_coach] 권한 요청: 명령을 실행해도 될까요?"}])
 
     def test_retry(self):
         self.fake.broken = True

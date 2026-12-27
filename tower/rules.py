@@ -45,10 +45,8 @@ def norm(path):
 class Board:
     """세션과 항목을 들고 있다가 신호가 올 때마다 규칙대로 바꾼다. 바뀐 것은 dirty에 모인다."""
 
-    def __init__(self, root="C:\\project", other_notifier=True, loud_projects=("ai_capabilities",)):
+    def __init__(self, root="C:\\project"):
         self.root = root
-        self.other_notifier = other_notifier     # 결정 문서의 새 질문을 이미 알리는 도구가 있나
-        self.loud = set(loud_projects)           # 그 도구가 알리지 않는 프로젝트
         self.sessions, self.items = {}, {}
         self.docs = {}                           # 경로 -> {project, assumptions, error}
         self.source = {}                         # 이름 -> {ok_at, fail_at, why, fails}
@@ -59,7 +57,6 @@ class Board:
         self.started_at = None
         self.alive = set()                       # 훅의 연결이 살아 있는 세션. 닫혔을 리 없다
         self.seq = 0
-        self.stopped_at = None                   # 어느 세션이든 마지막으로 차례를 끝낸 때
 
     # --- 저장된 것 되살리기 ---------------------------------------------------
     def restore(self, sessions, items, now):
@@ -168,10 +165,6 @@ class Board:
             read = self._tool_done(s, tool, data, ev.get("tool_response"), now)
         elif name == "Stop":
             self._stop(s, ev, now)
-            self.stopped_at = now
-            for d in self.items.values():        # 다른 도구는 차례가 끝날 때마다 모든 결정 문서를 읽어 새 질문을 알린다
-                if d["kind"] == "decision" and d["state"] == "waiting":
-                    self._set(d, told=True)
         elif name == "StopFailure":
             self._fail(s, ev, now)
         elif name == "Interrupt":
@@ -509,9 +502,6 @@ class Board:
                 turn = s.get("edited", {}).get(key)
                 if not first and turn is not None and turn == (s.get("turn_started_at") or turn):
                     item["by"], item["by_turn"] = s["id"], turn
-            # 다른 도구는 편집 도구로 고칠 때와 차례가 끝날 때만 알린다. 셸로 쓰고 바로 창을 띄운 질문은 알리지 못한다
-            if first or item.get("by") or now - (self.stopped_at or 0) < 10:
-                self._set(item, told=True)
         self.merge()
 
     # --- 합치기 -------------------------------------------------------------------
@@ -603,16 +593,9 @@ class Board:
         for i in self.waiting():
             age = now - max(i["since"], i.get("found_at", 0))
             if age >= REMIND_AFTER and not i.get("reminded") and i["notify_skip"] != "old":
-                out.append(i)                    # 처음에 어느 도구가 알렸든 한 번 더 알린다
-                continue
-            if i["notified_at"] or i["notify_skip"] or age < NOTIFY_AFTER:
-                continue
-            docs = [i] if i["kind"] == "decision" else [d for d in self.items.values() if d["merged_into"] == i["key"]]
-            told = docs and all(d.get("told") for d in docs)
-            if told and self.other_notifier and i["project"] not in self.loud:
-                self._set(i, notify_skip="other_tool")
-                continue
-            out.append(i)
+                out.append(i)
+            elif not i["notified_at"] and not i["notify_skip"] and age >= NOTIFY_AFTER:
+                out.append(i)
         return out
 
     def notified(self, items, now):
