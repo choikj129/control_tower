@@ -31,3 +31,4 @@
 - Q27 (차단) 세션의 대화를 관제탑에서 자세히 보기 → 기다리는 일에서는 묻는 질문이 나온 부분, 최근 작업에서는 그 작업의 내용을 보임: 견본의 모양에서 처음 보이는 범위를 세션 전체가 아니라 그 부분으로 좁힘 — 사용자가 직접 써서 정함. 요구사항 W35로 더함. 적용: requirements/waiting-list-requirements.md, design/screen.md, design/data-and-rules.md (2026-12-27)
 - Q28 (차단) 결정 문서의 휴대폰 알림을 어느 도구가 보낼지 → 관제탑만 보내기: AI 오피스(integrate_decisions)의 알림은 config.json의 `notify`로 끔 — 같은 질문이 두 번 오지 않게. 적용: design/data-and-rules.md 7절 (2026-12-27)
 - Q3 변경 (차단) 휴대폰 알림에 담는 내용 → 프로젝트 이름, 종류에 질문의 제목을 더함 — 사용자 요청("결정 문서 알림처럼 자세히"). 배경, 선택지, 명령, 지시는 그대로 보내지 않음. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md, CLAUDE.md (2026-12-27)
+- Q24 변경 (차단) 휴대폰으로 알리는 때 → 2분 알림을 없애고 30분 뒤 한 번만 — 사용자 요청. 모든 기다리는 일에 같게 적용. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md 7절 (2026-12-27)
