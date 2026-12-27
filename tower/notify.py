@@ -11,18 +11,17 @@ class NotSent(Exception):
 
 
 def words(items):
-    """(알림 제목, 글). 두 번째 알림이면 제목에 적는다."""
+    """(알림 제목, 글)"""
     def one(i):
         no = f"Q{i['doc_no']} " if i["doc_no"] else ""
         more = f" 외 {len(i['questions']) - 1}건" if len(i["questions"] or []) > 1 else ""
         return no + " ".join(i["title"].split())[:150] + more
-    late = " (30분 넘게 기다림)" if all(i["notified_at"] for i in items) else ""
     if len(items) == 1:
-        return f"{KIND_NAME[items[0]['kind']]}: {items[0]['project'][:60]}{late}", one(items[0])
+        return f"{KIND_NAME[items[0]['kind']]}: {items[0]['project'][:60]}", one(items[0])
     lines = [f"[{i['project'][:60]}] {KIND_NAME[i['kind']]}: {one(i)}" for i in items[:8]]
     if len(items) > 8:
         lines.append(f"그 밖에 {len(items) - 8}건")
-    return f"답을 기다리는 일 {len(items)}건{late}", "\n".join(lines)
+    return f"답을 기다리는 일 {len(items)}건", "\n".join(lines)
 
 
 def send(config, title, message):

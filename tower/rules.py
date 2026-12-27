@@ -12,8 +12,7 @@ KIND_NAME = {"permission": "권한 요청", "question": "선택 질문", "unknow
 LEFTOVER = ("question", "closing", "proposal", "failure")     # 세션이 닫혀도 남기는 것
 REST = ("closing", "proposal")                   # 차례를 끝내면서 물은 것. 세션이 이미 쉬고 있다
 DAY = 86400
-NOTIFY_AFTER = 120
-REMIND_AFTER = 1800
+NOTIFY_AFTER = 1800
 WHY_RESTART = "관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요"
 WHY_LONG = "오래 기다려서 이제 앱에서만 답할 수 있어요"
 WHY_KIND = "답은 앱에서 해요"
@@ -69,12 +68,10 @@ class Board:
                 self._set(i, answer_in="app", answer_why=WHY_RESTART)
                 if i.get("answer_state") == "sent":
                     self._set(i, answer_state="failed")
-            if i["state"] == "waiting" and now - max(i["since"], i["notified_at"] or 0) > 3600:
-                self._set(i, reminded=now)       # 꺼져 있는 동안 오래된 것을 켜자마자 다시 알리지 않는다
+            if i["state"] == "waiting" and now - i["since"] > 3600 and not i.get("notified_at"):
+                self._set(i, notify_skip="old")  # 꺼져 있는 동안 오래된 것을 켜자마자 알리지 않는다
             if i["state"] == "waiting" and i["kind"] != "decision":
                 i["seen_waiting"] = True         # 꺼져 있는 동안 풀렸으면 첫 상태 읽기에서 지운다
-                if now - i["since"] > 3600 and not i.get("notified_at"):
-                    self._set(i, notify_skip="old")
 
     @staticmethod
     def _blank(sid):
@@ -588,30 +585,18 @@ class Board:
 
     # --- 알림 ---------------------------------------------------------------------
     def due(self, now):
-        """지금 알려야 하는 항목. 2분에 한 번, 30분에 한 번 더. 부르는 쪽이 보낸 뒤 notified()를 부른다."""
-        out = []
-        for i in self.waiting():
-            age = now - max(i["since"], i.get("found_at", 0))
-            if age >= REMIND_AFTER and not i.get("reminded") and i["notify_skip"] != "old":
-                out.append(i)
-            elif not i["notified_at"] and not i["notify_skip"] and age >= NOTIFY_AFTER:
-                out.append(i)
-        return out
+        """지금 알려야 하는 항목. 부르는 쪽이 보낸 뒤 notified()를 부른다."""
+        return [i for i in self.waiting() if not i["notified_at"] and not i["notify_skip"]
+                and now - max(i["since"], i.get("found_at", 0)) >= NOTIFY_AFTER]
 
     def notified(self, items, now):
         for i in items:
-            self._set(i, notified_at=i["notified_at"] or now)
-            self._reminded(i, now)
+            self._set(i, notified_at=now)
 
-    def not_notified(self, items, now):
-        """세 번 보내지 못했다. 이번 알림은 그만둔다."""
+    def not_notified(self, items):
+        """세 번 보내지 못했다. 그만둔다."""
         for i in items:
-            self._set(i, notify_skip=i["notify_skip"] or "failed")
-            self._reminded(i, now)
-
-    def _reminded(self, i, now):
-        if now - max(i["since"], i.get("found_at", 0)) >= REMIND_AFTER:
-            self._set(i, reminded=now)
+            self._set(i, notify_skip="failed")
 
     # --- 정리 ---------------------------------------------------------------------
     def sweep(self, now):

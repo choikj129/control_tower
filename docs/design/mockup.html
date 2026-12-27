@@ -99,7 +99,7 @@ const opt=os=>os.length?`<ul class="opts">${os.map(x=>x[0]==="*"?`<li class="rec
 const extra=i=>(i.code?`<code class="cmd">${i.code}</code>`:"")+(i.note?`<p class="note">${i.note}</p>`:"")+(unsure(i)?'<p class="note"><b>지금도 기다리는지 몰라요</b></p>':"")+(open.has(i.id)?`<p class="more">${i.more}</p>`:"");
 const acts=i=>`<div class="acts"><button class="go" data-act="go" data-id="${i.id}">${i.session?"앱에서 열기":"문서 위치 복사"}</button>${i.session?`<button class="ic" data-act="copy" data-id="${i.id}" title="이름과 폴더 복사">${IC.copy}복사</button>`:""}<button class="ic" data-act="more" data-id="${i.id}" aria-pressed="${open.has(i.id)}" title="배경 보기">${IC.more}배경</button><button class="ic" data-act="urgent" data-id="${i.id}" aria-pressed="${urgent.has(i.id)}" title="급함으로 표시">${IC.urgent}급함</button></div>`;
 const alertBar=()=>off()||fog()?`<div class="alert" role="status">${ico(off()?'<path d="M12 3v9M6.500 6.500a8 8 0 1 0 11 0"/>':'<path d="M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.500v.1"/><circle cx="12" cy="12" r="9.500"/>')}<p>${off()?"<b>관제탑이 꺼져 있어요.</b> 14시 20분에 마지막으로 읽은 내용이에요. 앱의 세션은 그대로 움직이고 있으니 앱에서 확인해 주세요.":"<b>세션 상태를 확인하지 못하고 있어요.</b> 마지막으로 확인한 때는 4분 전이에요. 이미 답한 일이 남아 있을 수 있어요."}</p></div>`:"";
-const emptyMsg="하던 일을 계속하면 돼요. 새로 생기고 2분이 지나면 휴대폰으로 알려 드려요.";
+const emptyMsg="하던 일을 계속하면 돼요. 30분 넘게 답이 없으면 휴대폰으로 알려 드려요.";
 
 const MORE=[[2,"검색 결과 줄 세우기","파일을 고치는 중","방금"],[1,"시간 합계 고치기","테스트를 실행하는 중","2분 전"]];
 const SHORT={permission:"권한",question:"질문",unknown:"모름",closing:"남긴 질문",decision:"결정",failure:"실패",closed:""};

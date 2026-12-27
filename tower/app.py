@@ -241,7 +241,7 @@ class App:
                 return
             self.notify_failed = True
             with self.lock:
-                self.board.not_notified(due, now)
+                self.board.not_notified(due)
                 self._save()
         else:
             self.notify_failed = False
