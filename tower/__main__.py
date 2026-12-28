@@ -1,7 +1,7 @@
 """관제탑 켜고 끄기.
 
 python -m tower            켠다. Ctrl+C로 끈다
-python -m tower open       화면을 브라우저로 연다
+python -m tower open       화면을 관제탑 전용 Chrome 창으로 연다
 python -m tower stop       끈다
 python -m tower install    전역 설정에 더할 것을 보여 주고, 확인을 받아 더한다
 python -m tower uninstall  더한 것만 지운다
@@ -9,10 +9,12 @@ python -m tower autostart on|off|show  로그인할 때 켜기를 등록하거�
 """
 import logging
 import logging.handlers
+import subprocess
 import sys
 import urllib.error
 import urllib.request
 import webbrowser
+import winreg
 
 from .app import BASE, PORT, App, load_tokens
 from .recent import TRANSCRIPTS
@@ -69,6 +71,25 @@ def running():
     return True
 
 
+def chrome():
+    """설치된 Chrome의 경로. 없으면 None"""
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            return winreg.QueryValue(root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe") or None
+        except OSError:
+            pass
+    return None
+
+
+def show(url):
+    """관제탑만 쓰는 자료 폴더로 연다. 프로필이 하나라 작업표시줄 아이콘에 프로필 그림이 붙지 않는다(W38)"""
+    try:
+        subprocess.Popen([chrome() or "", f"--user-data-dir={DATA / 'chrome'}", "--no-first-run", "--no-default-browser-check", url],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        webbrowser.open(url)
+
+
 def main(args):
     if not args:
         return run()
@@ -76,7 +97,7 @@ def main(args):
         if not running():
             print("관제탑이 꺼져 있어요. python -m tower 로 켜 주세요.")
             return 1
-        webbrowser.open(f"http://127.0.0.1:{PORT}/?t={load_tokens(DATA)['page']}")
+        show(f"http://127.0.0.1:{PORT}/?t={load_tokens(DATA)['page']}")
         return 0
     if args == ["stop"]:
         if not running():

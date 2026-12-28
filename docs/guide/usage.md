@@ -5,8 +5,8 @@
 | 할 일 | 명령 | 알아 둘 것 |
 |---|---|---|
 | 켜기 | `python -m tower` | 켠 창을 닫으면 관제탑도 꺼진다. **Claude 앱 밖의 PowerShell 창에서 켠다.** 앱 안의 터미널에서 켜면 앱을 끌 때 함께 꺼진다. 이미 켜져 있으면 알려 주고 끝난다 |
-| 화면 열기 | `python -m tower open` | 처음 한 번은 이 명령으로 연다. 그 뒤에는 `http://127.0.0.1:8780/`을 즐겨찾기로 열어도 된다 |
-| 앱으로 설치 | `python -m tower open`으로 연 Chrome에서 더보기 → 전송, 저장 및 공유 → 페이지를 앱으로 설치 | 같은 Chrome 프로필에서 설치한다. 관제탑이 켜져 있어야 앱도 열린다 |
+| 화면 열기 | `python -m tower open` | 관제탑만 쓰는 Chrome 창(자료는 `data\chrome`)으로 열린다. 처음 한 번은 이 명령으로 연다. 그 뒤에는 설치한 앱으로 연다 |
+| 앱으로 설치 | `python -m tower open`으로 연 Chrome에서 더보기 → 전송, 저장 및 공유 → 페이지를 앱으로 설치 | 평소 쓰는 Chrome에 설치하면 작업표시줄 아이콘에 프로필 그림이 붙는다. 관제탑이 켜져 있어야 앱도 열린다 |
 | 작업표시줄에서 건수 보기 | 설치한 앱의 창을 열어 두거나 최소화해 둔다 | 창을 닫으면 건수가 새로 고쳐지지 않는다 |
 | 끄기 | `python -m tower stop`, 또는 켠 창에서 Ctrl+C | 기다리던 질문은 앱에서 답하면 된다. 다시 켜면 목록은 그대로고 그 질문은 "앱에서만"으로 바뀐다 |
 | 로그인할 때 켜기 | `python -m tower autostart on` (끄기 `off`, 무엇을 등록하는지 보기 `show`) | Claude 앱 밖의 PowerShell에서 실행한다. 창 없이 켜지므로 끌 때는 `python -m tower stop`을 쓴다. 시작프로그램 폴더의 `control-tower.vbs`를 지워도 그만둔다. 켜지지 않으면 `data\logs\server.log`를 본다 |

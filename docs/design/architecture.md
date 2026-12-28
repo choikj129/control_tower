@@ -98,6 +98,7 @@
 ## 7. 켜고 끄기
 - 켜기 `python -m tower`, 끄기 `Ctrl+C` 또는 `python -m tower stop`. 두 번 켜면 이미 켜져 있다고 알리고 끝난다.
 - 로그인할 때 자동으로 켜기(W31): career_flow와 같은 방식이다(Q17). 시작프로그램 폴더의 `control-tower.vbs`가 창 없이 `python -m tower`를 켠다. 이미 8780이 열려 있으면 아무것도 하지 않는다. 출력과 켜지 못한 까닭은 `data\logs\server.log`에 남는다. 멈춰도 다시 켜지는 않는다.
+- 화면 열기(W38): `python -m tower open`은 Chrome을 `--user-data-dir=data\chrome`으로 연다. Chrome은 프로필이 둘 이상이면 앱 창의 작업표시줄 아이콘에 프로필 그림을 붙이고, 배지가 0건일 때 그 그림이 드러난다(Chromium `taskbar_decorator_win.cc`). 웹 화면에서는 끌 수 없어 프로필이 하나뿐인 자료 폴더를 따로 쓴다. Chrome을 찾지 못하면 기본 브라우저로 연다.
 
 ## 8. 2단계가 붙을 자리 (지금 만들지 않음)
 | 2단계 | 미리 맞춰 둔 것 |
