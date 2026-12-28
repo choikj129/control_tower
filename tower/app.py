@@ -579,7 +579,7 @@ class App:
             if error:
                 return f"{WHY_UNREAD} ({path})"
             if any(why_only(q["title"], q["raw"]) for q in parsed["questions"]):
-                return f"{WHY_DOC} ({path})"     # worktree의 문서는 목록에 없어서 어디인지 알린다
+                return f"{WHY_DOC} ({path})"     # worktree의 옛 사본은 목록에 없어서 어디인지 알린다
         return ""
 
     def _let_go(self, key, why=""):
