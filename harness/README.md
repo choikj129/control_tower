@@ -13,7 +13,7 @@
 | [skills/kickoff/SKILL.md](skills/kickoff/SKILL.md) | `~/.claude/skills/kickoff/SKILL.md` | `/kickoff <할 일>`: 일을 시작하기 전에 빠진 것만 묻는다 | 관제탑은 그대로 움직인다 | `install` |
 | [decision.md](decision.md) | `~/.claude/decision.md` | 결정 문서(`docs/decision.md`)의 양식. 관제탑이 읽을 수 있는 모양이다 | 결정 문서의 질문이 목록에 나오지 않는다. 선택 질문은 그대로 나온다 | 직접(선택) |
 | [claude-md/decision-rule.md](claude-md/decision-rule.md) | `~/.claude/CLAUDE.md` | 위 양식으로 결정 문서를 쓰게 한다 | 위와 같다 | 직접(선택) |
-| [claude-md/push-rule.md](claude-md/push-rule.md) | `~/.claude/CLAUDE.md` | push·PR·병합 명령을 따로 실행하게 한다 | 다른 일과 섞인 명령은 웹에서 허용할 수 없고 앱에서 답한다 | 직접(선택) |
+| [claude-md/push-rule.md](claude-md/push-rule.md) | `~/.claude/CLAUDE.md` | push를 말로 묻지 않고 push 명령의 권한 창 하나로 승인받게 한다. push·PR·병합 명령을 따로 실행하게 한다 | 같은 push를 말로 한 번, 권한 창으로 한 번 묻는다. 다른 일과 섞인 명령은 앱에서 답한다 | 직접(선택) |
 
 `install`은 저장소 폴더에서 실행하는 `python -m tower install`이다. 이미 있는 설정은 바꾸지 않고 더하기만 한다. 원본은 `~/.claude/backups/control-tower/`에 복사한다.
 
@@ -29,7 +29,9 @@
 
 ## push·PR·병합을 웹에서 허용하기 (선택)
 
-웹에서 허용하거나 거부할 수 있는 것은 push·PR 만들기·병합만 하는 명령이다. [claude-md/push-rule.md](claude-md/push-rule.md)의 한 줄을 `~/.claude/CLAUDE.md`에 붙여 넣으면 세션이 이 명령을 따로 실행해 웹에서 답할 수 있는 경우가 늘어난다. 강제 push는 앱에서만 답한다.
+웹에서 허용하거나 거부할 수 있는 것은 push·PR 만들기·병합만 하는 명령이다. [claude-md/push-rule.md](claude-md/push-rule.md)의 세 줄을 `~/.claude/CLAUDE.md`에 붙여 넣으면 세션이 이 명령을 따로 실행해 웹에서 답할 수 있는 경우가 늘어난다. 강제 push는 앱에서만 답한다.
+
+**먼저 볼 것.** 이 규칙은 push를 말로 묻지 않고 권한 창을 승인으로 삼는다. `~/.claude/settings.json`의 `permissions.ask`에 `Bash(git push *)` 같은 규칙이 있어 push마다 권한 창이 뜰 때만 넣는다. 그 규칙이 없으면 승인 없이 push될 수 있으므로 첫 두 줄은 빼고 마지막 줄만 넣는다. 까닭과 잰 값은 [질문 수](../docs/research/question-pattern.md)에 있다.
 
 ## 내게 맞게 고치기
 
