@@ -101,3 +101,4 @@ code{white-space:pre-wrap;max-height:260px;overflow:auto}
 .slim .duo .card{padding:14px}.slim .card .num{font-size:27px}
 .row.flat,.row.flat:hover{background:none;grid-template-columns:1fr}.row.flat b,.row.flat .use{font-weight:600}
 .pc .in2{display:flex;gap:10px}.list .why{padding:6px 12px;font-size:14px;color:#50535b;display:grid;gap:8px}.chat.empty .card{text-align:left;width:min(560px,90%)}
+.kids{margin:0 12px 6px 36px;padding:0 0 0 24px;border-left:2px solid #e3e5ea;list-style:none}.kids li{display:flex;align-items:baseline;gap:7px;padding:4px 0;font-size:13px;min-width:0}.kids b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kids span{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
