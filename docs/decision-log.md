@@ -45,3 +45,4 @@
 - (차단) push·PR·merge를 웹에서 승인할지 → 웹에서 승인함. 원격의 이력을 덮어쓰는 강제 push와 배포·공개, 돈, 계정·권한, 삭제는 그대로 앱에서만 — 사용자가 정함. 앱에서만 승인할 일(W20)의 범위를 바꿈. 적용: requirements/waiting-list-requirements.md 4절, design/web-answer.md 5절 (2026-12-28)
 - (차단) 목록에서 세션을 구분하는 방법 → 일하는 중도 세션마다 따로 보이고, 기다리는 일과 함께 세 줄(프로젝트, 세션 이름, 내용)로 보임 — 사용자가 정함. 프로젝트 이름만으로는 어느 세션인지 알 수 없었음. 요구사항 W51로 더함. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md 8절, design/screen.md (2026-12-28)
 - (차단) 일을 마친 뒤의 질문을 어떻게 물을지 → 마무리 질문으로 남기지 않고 선택 질문 창으로 물음. 답이 없어도 되는 것은 묻지 않고 보고에 적음 — 마무리 질문은 웹에서 답을 바로 전할 수 없어 사용자가 정함. 질문 창 규칙(W28)을 바꿈. 적용: design/global-settings.md 2절, tower/files/ask-rule.md (2026-12-28)
+- (차단) 권한 요청을 웹에서 허용할지(Q36) → push·PR·병합 명령만 허용·거부함. 화면은 골라서 보내기, 전역 훅에 `Bash` 한 칸과 전역 지침에 "push·PR·merge는 따로 실행"을 더함 — 사용자가 정함. 2주 뒤에 정하기로 한 것(Q14)의 일부를 앞당김. 섞인 명령과 강제 push는 앱에서만. 요구사항 W14를 바꿈. 적용: design/web-answer.md 10절, design/global-settings.md (2026-12-28)

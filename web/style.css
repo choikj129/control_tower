@@ -88,7 +88,7 @@ code.ko{font:inherit;font-size:14.500px}
 .off .im{--t:#6c6f77;--f:#fff}.live .chat.im{background:color-mix(in srgb,color-mix(in srgb,var(--f) 20%,var(--t)) 14%,#fff)}.pf.im>i,.grp u.im{background:none!important}
 .s32{--s:32px}.s34{--s:34px}.s36{--s:36px}.s42{--s:42px}.s48{--s:48px}.s56{--s:56px}.s84{--s:84px}
 .grp.n3 u,.grp.n4 u{width:38%;height:38%}.grp:is(.n3,.n4) u:nth-child(1){left:9%;top:9%}.grp:is(.n3,.n4) u:nth-child(2){right:9%;top:9%}.grp:is(.n3,.n4) u:nth-child(3){left:9%;bottom:9%}.grp.n4 u:nth-child(4){right:9%;bottom:9%}
-code{white-space:pre-wrap;max-height:260px;overflow:auto}
+code{white-space:pre-wrap;max-height:260px;overflow:auto}code.cmd{max-height:none}
 /* PC 사용량. 막대의 길이는 app.js가 넣는다 */
 .pc{margin-left:auto;display:flex;gap:10px;padding:6px 12px;border-radius:18px;background:var(--soft);font-size:13px;color:#50535b;font-variant-numeric:tabular-nums;white-space:nowrap}.pc:hover{background:#e8eaee}.pc b{font-weight:700;color:var(--ink)}
 .pc[aria-pressed=true]{background:var(--ink);color:#fff}.pc[aria-pressed=true] b{color:inherit}.pc.hot{background:var(--red);color:#fff}.pc.hot b{color:inherit}.pc.hot[aria-pressed=true]{outline:2.5px solid var(--ink);outline-offset:2px}

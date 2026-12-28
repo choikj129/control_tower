@@ -235,9 +235,9 @@ function form(x, q, k) {
     own = h("textarea", { "data-own": k, rows: 2, maxlength: 4000, "aria-label": `${q.question} 직접 쓰기`, placeholder: "답을 써 주세요" });
     own.value = a.text;
   }
-  return [h("p", { class: "q" }, q.question), q.multi && h("p", { class: "hint" }, "여러 개 고를 수 있어요"),
+  return [h("p", { class: "q" }, q.question), x.kind === "permission" && h("code", { class: "cmd" }, x.code), q.multi && h("p", { class: "hint" }, "여러 개 고를 수 있어요"),
     h("div", { class: q.multi ? "ch m" : "ch", role: "group", "aria-label": q.multi ? "여러 개 고르기" : "하나 고르기" },
-      q.options.map((o, n) => choice(n, a.on.has(n) && !a.own, o.label, o.recommended, o.description)), choice("own", a.own, "직접 쓰기"), own)];
+      q.options.map((o, n) => choice(n, a.on.has(n) && !a.own, o.label, o.recommended, o.description)), x.kind !== "permission" && choice("own", a.own, "직접 쓰기"), own)];
 }
 const pasteText = x => `docs/decision.md의 "${x.title}"(Q${x.doc_no})에 "${said(x, 0)}"라고 답했어. 이어서 진행해 줘.`;
 const RESULT = {
@@ -253,7 +253,7 @@ function mine(x, st) {
 function progress(x) {
   const n = x.questions.length, l = left(x);
   if (!l) return copies(x) ? "앱에 붙여 넣으면 돼요" : x.kind === "decision" ? "저장할 수 있어요" : n > 1 ? "모두 답했어요" : "보낼 수 있어요";
-  return n > 1 ? (l === n ? `질문이 ${n}개 있어요` : `${n}개 중 ${n - l}개 답했어요`) : "고르거나 직접 써 주세요";
+  return n > 1 ? (l === n ? `질문이 ${n}개 있어요` : `${n}개 중 ${n - l}개 답했어요`) : x.kind === "permission" ? "명령을 읽고 골라 주세요" : "고르거나 직접 써 주세요";
 }
 function bar(x) {
   const go = (cls = "go") => button("go", x.key, { class: cls }, x.kind === "decision" ? "문서 위치 복사" : x.link ? "앱에서 열기" : "이름과 폴더 복사");

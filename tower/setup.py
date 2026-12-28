@@ -25,7 +25,7 @@ def hooks(token):
         return {"type": "http", "url": f"http://127.0.0.1:{PORT}{path}", "timeout": timeout, "headers": {"X-Tower-Token": token}}
     h, w = [one("/hook", 2)], [one("/hook/ask", 3600)]
     return {
-        "PermissionRequest": [{"hooks": h}, {"matcher": "AskUserQuestion", "hooks": w}],
+        "PermissionRequest": [{"hooks": h}, {"matcher": "AskUserQuestion", "hooks": w}, {"matcher": "Bash", "hooks": w}],
         "PostToolUse": [{"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": h},
                         {"matcher": "mcp__ccd_turn__(wrap_up|update_plan)", "hooks": h},
                         {"matcher": "Bash|PowerShell", "hooks": [one("/hook/load", 1)]}],

@@ -6,11 +6,14 @@ import secrets
 import threading
 from pathlib import Path
 
-from . import docs
+from . import command, docs
 from .rules import ask_only, digest
-from .text import app_only
+from .text import app_only, mask
 
 MAX_TEXT = 4000
+YES_NO = [{"label": "허용", "description": "이 명령을 한 번 실행해요", "recommended": False},
+          {"label": "거부", "description": "실행하지 않고 세션에 거부했다고 알려요", "recommended": False}]
+DENIED = "사용자가 관제탑 웹에서 거부했습니다."
 
 
 class NotSaved(Exception):
@@ -22,7 +25,7 @@ class Hold:
 
     def __init__(self, ev, until):
         self.ev, self.until, self.key, self.body = ev, until, "", b""
-        self.sid, self.asked = ev["session_id"], ev["tool_input"]["questions"]
+        self.sid, self.asked = ev["session_id"], ev["tool_input"].get("questions")
         self.done, self.closed = threading.Event(), threading.Event()
 
     def free(self, body=b""):
@@ -34,12 +37,28 @@ class Hold:
 
 def can_hold(ev):
     """웹에서 답할 수 있는 모양인가. 앱에서만 승인할 일이거나 질문 글이 겹치면 아니다."""
-    if ev.get("hook_event_name") != "PermissionRequest" or ev.get("tool_name") != "AskUserQuestion" or not ev.get("session_id"):
+    if ev.get("hook_event_name") != "PermissionRequest" or not ev.get("session_id"):
+        return False
+    if ev.get("tool_name") == "Bash":
+        return _can_allow(ev["tool_input"])
+    if ev.get("tool_name") != "AskUserQuestion":
         return False
     asked = ev["tool_input"]["questions"]
     texts = [q["question"] for q in asked]
     return bool(texts) and all(isinstance(t, str) and t for t in texts) and len(set(texts)) == len(texts) \
         and all(isinstance(o["label"], str) for q in asked for o in q.get("options") or []) and not ask_only(asked)
+
+
+def _can_allow(data):
+    """웹에서 허용할 수 있는 명령인가(10절). 화면에 보인 글이 실행될 명령과 한 글자도 다르지 않아야 한다."""
+    return not set(data) - {"command", "description", "timeout", "run_in_background"} and bool(command.purposes("Bash", data)) \
+        and len(data["command"]) <= MAX_TEXT and mask(data["command"]) == data["command"]
+
+
+def to_permit(given):
+    """권한에 줄 응답. 고른 것이 정확히 허용일 때만 허용한다. 명령을 바꾸거나 다음 것까지 허락하지 않는다."""
+    decision = {"behavior": "allow"} if given == [[0]] else {"behavior": "deny", "message": DENIED}
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}, ensure_ascii=False).encode("utf-8")
 
 
 def to_hook(hold, given):
