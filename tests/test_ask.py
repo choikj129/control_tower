@@ -215,21 +215,26 @@ class NotHeld(Waiting):
 
     def test_app_only(self):
         """W20: 앱에서만 승인할 일은 질문, 머리말, 선택지, 설명 어디에 있어도 붙잡지 않는다"""
-        for word in ("git push 할까요?", "배포할까요?", "결제할까요?", "계정을 만들까요?", "파일을 지울까요?"):
+        for word in ("강제 push 할까요?", "배포할까요?", "결제할까요?", "계정을 만들까요?", "파일을 지울까요?"):
             self.now(ask(word))
         for part in ("header", "label", "description"):
             data = ask("할까요?")
             q = data["questions"][0]
-            (q if part == "header" else q["options"][1])[part] = "main에 merge"
+            (q if part == "header" else q["options"][1])[part] = "스토어에 배포"
             self.now(data)
         self.hook(request("AskUserQuestion", data))
         i = self.until(lambda s: s["items"])["items"][0]
-        self.assertEqual((i["answer_in"], i["why"]), ("app", "원격에 올리는 일은 앱에서만 답할 수 있어요"))
+        self.assertEqual((i["answer_in"], i["why"]), ("app", "밖으로 내보내는 일은 앱에서만 답할 수 있어요"))
         self.assertEqual(self.send(i, {"picks": [0]})["state"], "app")
+
+    def test_push_on_web(self):
+        """W20: push·PR·merge를 묻는 창은 웹에서 답하고, 직접 쓴 답에 있어도 전한다"""
+        g = self.open(ask("main에 push하고 PR을 병합할까요?"))
+        self.assertEqual(self.send(g["item"], {"text": "좋아, 푸시하고 머지해"})["state"], "sent")
 
     def test_app_only_typed(self):
         g = self.open()
-        self.assertEqual(self.send(g["item"], {"text": "좋아, 푸시도 해"})["state"], "app_only")
+        self.assertEqual(self.send(g["item"], {"text": "좋아, 배포도 해"})["state"], "app_only")
         self.assertTrue(g["thread"].is_alive())
         self.assertEqual(self.send(g["item"], {"text": "좋아"})["state"], "sent")
 
@@ -239,19 +244,19 @@ class NotHeld(Waiting):
         f.parent.mkdir(parents=True)
         self.app.look_docs()
         self.hook(ev("UserPromptSubmit", prompt="해 줘", cwd=str(f.parents[1])))
-        f.write_text("## 질문\n### Q1. 정할 것\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n", encoding="utf-8")
+        f.write_text("## 질문\n### Q1. 정할 것\n- 상태: 대기\n- 배경: 배포까지 함\n\n※ 답변:\n", encoding="utf-8")
         self.hook(done("Write", {"file_path": str(f)}))
         self.until(lambda s: s["items"])
         g = self.open(ask("Q1 이렇게 할까요?"), web=False)
         self.empty(g)
         i = next(i for i in self.state()["items"] if i["kind"] == "question")
-        self.assertEqual((i["answer_in"], i["why"]), ("app", "원격에 올리는 일은 앱에서만 답할 수 있어요"))
+        self.assertEqual((i["answer_in"], i["why"]), ("app", "밖으로 내보내는 일은 앱에서만 답할 수 있어요"))
 
     def test_risky_doc_other_ways(self):
         """W20: 합쳐지지 않아도 문서의 위험한 결정을 묻는 것일 수 있으면 웹에서 답하지 못한다"""
         f = self.root / "workout_coach" / "docs" / "decision.md"
         f.parent.mkdir(parents=True)
-        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n"
+        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: 배포까지 함\n\n※ 답변:\n"
         two = risky + "### Q2. 다른 것\n- 상태: 대기\n\n※ 답변:\n"
         write, talk = done("Write", {"file_path": str(f)}), ev("UserPromptSubmit", prompt="해 줘")
         auto = ev("UserPromptSubmit", prompt="<task-notification>x</task-notification>")
@@ -275,7 +280,7 @@ class NotHeld(Waiting):
         f.parent.mkdir(parents=True)
         self.app.look_docs()
         self.hook(ev("UserPromptSubmit", sid="s2", prompt="해 줘"))
-        f.write_text("## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n", encoding="utf-8")
+        f.write_text("## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: 배포까지 함\n\n※ 답변:\n", encoding="utf-8")
         self.hook(done("Write", {"file_path": str(f)}, sid="s2"))
         self.until(lambda s: s["items"])
         self.empty(self.open(ask("요일은?"), web=False))
@@ -293,7 +298,7 @@ class NotHeld(Waiting):
 
     def test_risky_doc_in_folder(self):
         """W20: worktree의 문서, 여러 프로젝트를 다루는 세션, 창이 뜬 뒤에 쓴 문서, 읽지 못하는 문서"""
-        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n"
+        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: 배포까지 함\n\n※ 답변:\n"
         tree = self.root / "workout_coach" / ".claude" / "worktrees" / "x"
         (tree / "docs").mkdir(parents=True)
         doc_ = tree / "docs" / "decision.md"
@@ -330,7 +335,7 @@ class NotHeld(Waiting):
 
     def test_risky_doc_in_other_tree(self):
         """W20: 다른 세션이 worktree에 올린 위험한 결정. 프로젝트 폴더 밖의 worktree와 반대 방향도 본다"""
-        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: git push까지 함\n\n※ 답변:\n"
+        risky = "## 질문\n### Q1. 저장소 처리\n- 상태: 대기\n- 배경: 배포까지 함\n\n※ 답변:\n"
         main, far = self.root / "workout_coach", self.root.parent / (self.root.name + "_far")
         self.addCleanup(shutil.rmtree, far, True)
         meta = main / ".git" / "worktrees" / "far"

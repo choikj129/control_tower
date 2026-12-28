@@ -82,7 +82,7 @@ const ITEMS=[
  {id:5,kind:"decision",p:1,session:"",min:1580,qs:[["내보낸 파일을 어디에 둘까요?","*문서 폴더","프로젝트 폴더","매번 고르기"]],more:"결정 문서에 어제 올라온 질문이에요.\n배경: 내보내기 단추를 만들려면 저장할 곳이 정해져야 해요."},
  {id:6,kind:"failure",p:3,session:"중복 사진 찾기",min:23,qs:[["사용 한도에 걸려 멈췄어요"]],more:"한도가 풀린 뒤 그 세션에서 이어서 하라고 알려 주세요."}];
 const ONLY=[
- {id:11,kind:"question",p:0,session:"원격 저장소 정리",min:9,qs:[["작업한 내용을 원격 저장소에 올릴까요?","*올리기","나중에"]],why:"원격에 올리는 일은 앱에서만 답할 수 있어요",more:"커밋 세 개가 이 PC에만 있어요."},
+ {id:11,kind:"question",p:0,session:"스토어에 내기",min:9,qs:[["완성한 앱을 배포할까요?","*배포하기","나중에"]],why:"밖으로 내보내는 일은 앱에서만 답할 수 있어요",more:"내부 테스트에만 올라가요."},
  {id:12,kind:"question",p:2,session:"조리 시간 넣기",min:58,qs:[["조리 시간은 어떤 단위로 보일까요?","*분","시간과 분"]],why:"오래 기다려서 이제 앱에서만 답할 수 있어요",more:"목록에는 짧게, 자세한 화면에는 길게 보일 수도 있어요."},
  {id:13,kind:"question",p:3,session:"중복 사진 찾기",min:12,qs:[["같은 사진은 어떻게 표시할까요?","*묶어서 보이기","옆에 표시만"]],why:"관제탑을 다시 켜기 전에 온 질문이라 앱에서만 답할 수 있어요",more:"사진 앱의 묶음과 같은 모양이에요."}];
 const LOST={id:7,kind:"unknown",p:3,session:"중복 사진 찾기",min:3,qs:[["무엇을 묻는지는 받지 못했어요"]],note:"답을 기다리고 있어요. 앱에는 선택 질문으로 나와요. 세션을 열어 확인해 주세요",more:"관제탑이 꺼져 있던 동안 생긴 질문이라 내용이 없어요."};
@@ -141,7 +141,7 @@ function bar(x){const go=(t=x.session?"앱에서 열기":"문서 위치 복사",
  return `${a.msg?`<p class="tell" role="status">${a.msg}</p>`:""}<div class="bar form"><span id="prog">${progress(x)}</span>${go(undefined,"sub")}<button class="go" id="send" data-act="send" data-id="0" ${left(x)?"disabled":""}>${x.session?"답 보내기":a.st==="save_failed"?"다시 저장":"문서에 저장"}</button></div>`}
 const leave=x=>{hold=x;sel=x.id;items=items.filter(i=>i!==x)};
 function send(x){const a=A(x),res=$("#res").value;a.msg="";
- if(a.q.some(q=>q.own&&/push|푸시|배포|결제|비밀번호|삭제|지워/i.test(q.text)))a.msg="이 내용은 앱에서 답해 주세요. 보내지 않았어요";
+ if(a.q.some(q=>q.own&&/배포|결제|비밀번호|삭제|지워/i.test(q.text)))a.msg="이 내용은 앱에서 답해 주세요. 보내지 않았어요";
  else if(res==="already"){a.st="already";leave(x)}
  else if(res==="changed"){a.msg="질문이 바뀌었어요. 다시 읽고 답해 주세요";a.q.forEach(q=>q.on.clear())}
  else if(!x.session){if(res==="fail"){a.st="save_failed";a.msg="문서에 저장하지 못했어요. 파일이 읽기 전용이에요"}else{a.st="saved";leave(x)}}

@@ -173,12 +173,12 @@ class Doc(Running):
 
     def test_app_only(self):
         """W20: 앱에서만 승인할 일은 화면을 거치지 않고 보내도 막힌다"""
-        self.write(TEXT.replace("- 배경: 저장할 곳이 필요해요", "- 배경: git push 할까요"))
+        self.write(TEXT.replace("- 배경: 저장할 곳이 필요해요", "- 배경: 배포 할까요"))
         i = self.item()
         self.assertEqual(i["answer_in"], "app")
         self.assertEqual(self.send([{"picks": [0]}])["state"], "app")
-        self.assertEqual(self.send([{"text": "좋아. 그리고 푸시해 줘"}], self.item("4"))["state"], "app_only")
-        self.assertNotIn("푸시", self.file.read_text(encoding="utf-8"))
+        self.assertEqual(self.send([{"text": "좋아. 그리고 배포해 줘"}], self.item("4"))["state"], "app_only")
+        self.assertNotIn("배포해", self.file.read_text(encoding="utf-8"))
 
     def test_bad_answers(self):
         for bad in ([], None, [{}], [{"picks": []}], [{"picks": [2]}], [{"picks": [-1]}], [{"picks": [0, 1]}], [{"picks": [True]}],
