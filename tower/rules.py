@@ -579,8 +579,11 @@ class Board:
         def of(kind, limit):
             rows = [i for i in self.items.values() if i["kind"] == kind and i["state"] == "waiting" and now - i["since"] < limit]
             return [(i["project"], i["title"], "") for i in sorted(rows, key=lambda i: -i["since"])]
-        docs = sorted(self.docs.values(), key=lambda d: d["project"])
-        out = [("assumption", "가정 검토", [(d["project"], len(d["assumptions"]), "") for d in docs if d["assumptions"]]),
+        docs, left = sorted(self.docs.values(), key=lambda d: d["project"]), {}
+        for d in docs:                           # 본 폴더와 worktree의 문서를 한 프로젝트로 센다
+            if d["assumptions"]:
+                left[d["project"]] = left.get(d["project"], 0) + len(d["assumptions"])
+        out = [("assumption", "가정 검토", [(p, n, "") for p, n in left.items()]),
                ("done", "완료 보고", of("done", DAY)),
                ("unreadable", "읽지 못한 결정 문서", [(d["project"], d["error"], d["path"]) for d in docs if d["error"]])]
         return [x for x in out if x[2]]

@@ -2,7 +2,9 @@
 import json
 import os
 import stat
+import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tests.test_app import Running
@@ -61,6 +63,63 @@ class Doc(Running):
         self.assertEqual(self.app.board.items[i["key"]]["answered_in"], "web")
         self.assertEqual(self.send([{"picks": [1]}], i)["state"], "already")
         self.assertEqual(os.listdir(self.file.parent), ["decision.md"])
+
+    def test_worktree(self):
+        """W50: worktree에서 새로 생긴 질문만 나온다. 복사해 온 것과 본 폴더에서 이미 답한 것은 나오지 않는다"""
+        main, tree = self.root / "workout_coach", Path(self.tmp.name) / "trees" / "w1"
+        git = lambda at, *a: subprocess.run(["git", "-C", str(at), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+        nos = lambda: sorted(i["doc_no"] for i in self.state()["items"])
+        git(main, "init", "-b", "main")
+        git(main, "add", ".")
+        git(main, "commit", "-m", "a")
+        git(main, "worktree", "add", str(tree), "-b", "w1")
+        self.app.look_docs()
+        self.assertEqual(nos(), ["3", "4"])
+        self.assertEqual(self.send([{"picks": [1]}]), {"state": "saved"})
+        self.assertEqual(nos(), ["4"])                                       # worktree의 옛 사본이 되살아나지 않는다
+        copy = tree / "docs" / "decision.md"
+        copy.write_bytes(copy.read_bytes().replace("## 가정".encode(), "### Q5. 새로 정할 것\n- 선택지:\n  - A. 첫째\n  - B. 둘째\n\n※ 답변:\n\n## 가정".encode(), 1))
+        self.app.look_docs()
+        self.assertEqual(nos(), ["4", "5"])
+        self.assertEqual({i["project"] for i in self.state()["items"]}, {"workout_coach"})
+        with mock.patch("tower.watch.subprocess.run", side_effect=OSError):  # git을 못 읽어도 새 질문은 나온다
+            self.app.docs.seen.clear()
+            self.app.look_docs()
+            self.assertIn("5", nos())
+        self.app.docs.seen.clear()
+        self.app.look_docs()
+        self.assertEqual(nos(), ["4", "5"])
+        before = self.file.read_bytes()
+        self.assertEqual(self.send([{"picks": [0]}], self.item("5")), {"state": "saved"})
+        self.assertIn("※ 답변: A. 첫째", copy.read_text("utf-8"))              # 답은 그 worktree의 문서에 적는다
+        self.assertEqual((nos(), self.file.read_bytes()), (["4"], before))
+
+    def test_worktree_merged_or_gone(self):
+        """합치면 본 폴더의 것만, 지우면 사라진다"""
+        main, tree = self.root / "workout_coach", self.root / "workout_coach" / ".claude" / "worktrees" / "w2"
+        git = lambda at, *a: subprocess.run(["git", "-C", str(at), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+        items = lambda: [(i["doc_no"], i["doc_path"]) for i in self.state()["items"] if i["doc_no"] == "5"]
+        git(main, "init", "-b", "main")
+        git(main, "add", "docs")
+        git(main, "commit", "-m", "a")
+        git(main, "worktree", "add", str(tree), "-b", "w2")
+        copy = tree / "docs" / "decision.md"
+        copy.write_bytes(copy.read_bytes().replace("## 가정".encode(), "### Q5. 새로 정할 것\n- 배경: x\n\n※ 답변:\n\n## 가정".encode(), 1))
+        self.app.look_docs()
+        self.assertEqual(len(items()), 1)
+        git(tree, "commit", "-am", "b")
+        git(main, "merge", "--no-ff", "-m", "m", "w2")
+        self.app.look_docs()
+        self.assertEqual([Path(p) for _, p in items()], [self.file])
+        self.write(TEXT)                                                     # 본 폴더에서 답해 지웠다
+        self.assertEqual(items(), [])
+        git(tree, "commit", "--allow-empty", "-m", "c")
+        copy.write_bytes(copy.read_bytes().replace("새로 정할 것".encode(), "또 새로 정할 것".encode()))
+        self.app.look_docs()
+        self.assertEqual(len(items()), 1)
+        git(main, "worktree", "remove", "--force", str(tree))
+        self.app.look_docs()
+        self.assertEqual(items(), [])
 
     def test_crlf_bom_and_newlines(self):
         raw = b"\xef\xbb\xbf" + TEXT.replace("\n", "\r\n").encode("utf-8")

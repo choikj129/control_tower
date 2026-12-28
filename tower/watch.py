@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import docs
+from .rules import norm
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SESSIONS = Path.home() / ".claude" / "sessions"
@@ -86,8 +87,20 @@ def trees(folder):
     return out
 
 
+def at_split(tree):
+    """이 worktree가 본 폴더의 브랜치와 갈라진 때의 결정 문서. git을 읽지 못하면 None."""
+    def git(*args):
+        p = subprocess.run(["git", "-C", str(tree), *args], capture_output=True, timeout=2, creationflags=NO_WINDOW)
+        return p.stdout.decode("utf-8", "replace") if p.returncode == 0 else ""
+    try:
+        base = git("merge-base", "HEAD", "main-worktree/HEAD").strip()
+        return git("show", f"{base}:docs/decision.md") if base else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 class Docs:
-    """결정 문서의 수정 시각을 보고 바뀐 것만 읽는다."""
+    """결정 문서의 수정 시각을 보고 바뀐 것만 읽는다. worktree의 문서는 거기서 새로 생긴 것만 준다(W50)."""
 
     def __init__(self, root="C:\\project", others=None):
         self.root, self.others, self.seen = Path(root), OTHER_DOCS if others is None else others, {}
@@ -105,7 +118,43 @@ class Docs:
             other = self.others.get(p.name)
             if other and (p / other).is_file():
                 out[str(p / other)] = (p.name, False)
+            elif not other and (p / ".git").is_dir():
+                try:
+                    copies = {norm(t): t / "docs" / "decision.md" for t in trees(p)}
+                except (OSError, ValueError):
+                    continue
+                for t in copies.values():        # `C:\project` 바로 아래에 있는 worktree는 그 자리에서 이미 읽는다
+                    if t.is_file() and norm(t.parents[2]) != norm(self.root):
+                        out[str(t)] = (p.name, p)
         return out
+
+    @staticmethod
+    def _mark(path, main):
+        """문서가 바뀌었는지 볼 값. worktree의 문서는 본 폴더의 문서와 커밋이 바뀌어도 다시 견준다."""
+        def one(p):
+            try:
+                st = os.stat(p)
+                return st.st_mtime_ns, st.st_size
+            except OSError:
+                return None
+        own = one(path)
+        return own and (own, *(one(main / x) for x in ("docs/decision.md", ".git/logs/HEAD"))) if main else own
+
+    def only_new(self, path, main, parsed):
+        """갈라질 때 복사해 온 것을 뺀다. 본 폴더에서 이미 답한 질문이 되살아나거나 두 번 나오지 않게 한다."""
+        def cut(old):
+            for k in ("questions", "assumptions"):
+                titles = {x["title"] for x in old[k]}
+                parsed[k] = [x for x in parsed[k] if x["title"] not in titles]
+        here, error = self.read(main / "docs" / "decision.md")
+        if not error:
+            cut(here)
+        if parsed["questions"] or parsed["assumptions"]:
+            try:                                 # git을 읽지 못하면 빼지 않는다. 빠뜨리는 것보다 옛 질문이 보이는 편이 낫다
+                cut(docs.parse(at_split(Path(path).parents[1]) or ""))
+            except docs.Unreadable:
+                pass
+        return parsed
 
     def changed(self):
         """(경로, 프로젝트, 읽은 것, 오류)를 바뀐 문서마다 돌려준다. 없어진 문서는 읽은 것이 None이고 오류가 없다."""
@@ -114,14 +163,15 @@ class Docs:
             del self.seen[gone]
             yield gone, "", None, ""
         for path, (project, known) in now.items():
-            try:
-                st = os.stat(path)
-            except OSError:
-                continue
-            mark = (st.st_mtime_ns, st.st_size)
-            if self.seen.get(path) == mark:
+            main = known if isinstance(known, Path) else None
+            mark = self._mark(path, main)
+            if not mark or self.seen.get(path) == mark:
                 continue
             parsed, error = self.read(path, known)
+            if main and parsed:
+                parsed = self.only_new(path, main, parsed)
+            elif main and error == self.read(main / "docs" / "decision.md")[1]:
+                error = ""                       # 본 폴더의 문서도 같은 까닭으로 못 읽는다. 한 번만 알린다
             if error != UNREAD:                  # 쓰는 중이라 못 읽었을 수 있다. 다음에 다시 읽는다
                 self.seen[path] = mark
             yield path, project, parsed, error

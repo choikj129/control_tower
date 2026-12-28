@@ -359,8 +359,9 @@ class NotHeld(Waiting):
             for m, cwd in enumerate(cwds):
                 self.assertEqual(sent(f"{n}-{m} 제안대로 할까요?", cwd), "app", (tree, cwd))
                 if tree != main:
-                    why = next(i["why"] for i in self.state()["items"] if i["title"].startswith(f"{n}-{m} "))
-                    self.assertIn(str(Path("docs", "decision.md")), why)
+                    items = self.state()["items"]        # 어디 때문인지 이유에 적혀 있거나 그 결정이 목록에 보인다(W50)
+                    why = next(i["why"] for i in items if i["title"].startswith(f"{n}-{m} "))
+                    self.assertTrue(str(Path("docs", "decision.md")) in why or str(f) in [i["doc_path"] for i in items], why)
             self.assertEqual(sent(f"{n} 다른 프로젝트?", self.root / "time_tracker"), "sent")
             f.unlink()
             self.app.look_docs()
