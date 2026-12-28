@@ -1,0 +1,32 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {"hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},
+      {"matcher": "AskUserQuestion", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/ask", "timeout": 3600, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},
+      {"matcher": "Bash", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/ask", "timeout": 3600, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ],
+    "PostToolUse": [
+      {"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},
+      {"matcher": "mcp__ccd_turn__(wrap_up|update_plan)", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},
+      {"matcher": "Bash|PowerShell", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/load", "timeout": 1, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ],
+    "PostToolUseFailure": [
+      {"matcher": "Bash|PowerShell", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/load", "timeout": 1, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ],
+    "StopFailure": [
+      {"hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ],
+    "Interrupt": [
+      {"hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ],
+    "SessionEnd": [
+      {"hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ]
+  }
+}

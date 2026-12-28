@@ -10,10 +10,10 @@ from pathlib import Path
 
 from .app import PORT
 
-FILES = Path(__file__).resolve().parent / "files"
+FILES = Path(__file__).resolve().parent.parent / "harness"
 URLS = {f"http://127.0.0.1:{PORT}/hook", f"http://127.0.0.1:{PORT}/hook/ask", f"http://127.0.0.1:{PORT}/hook/load"}
 AFTER = "## 사용자 검토 사항"
-RULES = (("ask-rule.md", AFTER),)                # 더할 글과 그 앞에 올 절
+RULES = (("claude-md/ask-rule.md", AFTER),)                # 더할 글과 그 앞에 올 절
 
 
 class Problem(Exception):
@@ -21,16 +21,8 @@ class Problem(Exception):
 
 
 def hooks(token):
-    def one(path, timeout):
-        return {"type": "http", "url": f"http://127.0.0.1:{PORT}{path}", "timeout": timeout, "headers": {"X-Tower-Token": token}}
-    h, w = [one("/hook", 2)], [one("/hook/ask", 3600)]
-    return {
-        "PermissionRequest": [{"hooks": h}, {"matcher": "AskUserQuestion", "hooks": w}, {"matcher": "Bash", "hooks": w}],
-        "PostToolUse": [{"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": h},
-                        {"matcher": "mcp__ccd_turn__(wrap_up|update_plan)", "hooks": h},
-                        {"matcher": "Bash|PowerShell", "hooks": [one("/hook/load", 1)]}],
-        "PostToolUseFailure": [{"matcher": "Bash|PowerShell", "hooks": [one("/hook/load", 1)]}],
-        **{e: [{"hooks": h}] for e in ("UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd")}}
+    """harness/hooks.json의 훅에 이 PC의 토큰을 넣은 것"""
+    return json.loads((FILES / "hooks.json").read_text(encoding="utf-8").replace("<훅 토큰>", token))["hooks"]
 
 
 def without(settings):
@@ -104,7 +96,7 @@ def write(path, text, newline):
 def run(what, token, home=None, ask=input, say=print):
     home = Path(home or Path.home() / ".claude")
     settings_path, claude_path, skill_path = home / "settings.json", home / "CLAUDE.md", home / "skills" / "kickoff" / "SKILL.md"
-    skill, *rules = ((FILES / n).read_text(encoding="utf-8").strip("\n") for n in ("kickoff.md", *(r[0] for r in RULES)))
+    skill, *rules = ((FILES / n).read_text(encoding="utf-8").strip("\n") for n in ("skills/kickoff/SKILL.md", *(r[0] for r in RULES)))
     old_text, nl = read(settings_path)
     old_rule, rule_nl = read(claude_path)
     old_skill, _ = read(skill_path)

@@ -62,4 +62,5 @@
 | 전용 Chrome으로 열기(W38) | 구조 7절 | `tests/test_open.py`: 자료 폴더를 따로 주는지, Chrome이 없으면 기본 브라우저로 여는지. 실제 작업표시줄에서 0건일 때 보기 |
 | 하위 실행 묶기(W49) | 자료와 규칙 8절. 화면 "왼쪽 목록" | `tests/test_rules.py`의 `Kids`, `tests/test_load.py`의 `test_kids`. 시험 자료로 화면 보기 |
 | worktree의 결정 문서(W50) | 구조의 결정 문서 읽기 | `tests/test_answer.py`의 `test_worktree`, `test_worktree_merged_or_gone`: 임시 git 저장소로 확인 |
+| 프로젝트를 모아 둔 폴더 바꾸기(W53) | 구조 4절 | `tests/test_app.py`의 `Config`: 적음, 적지 않음, 틀린 값, 깨진 파일 | 적은 폴더의 결정 문서가 읽히고, 나머지는 기본값을 씀 |
 | 관리자 권한 없이(WN9) | 구조 1절 | 보통 권한의 터미널에서 켜기 |
