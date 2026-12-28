@@ -499,7 +499,17 @@ class Board:
                 turn = s.get("edited", {}).get(key)
                 if not first and turn is not None and turn == (s.get("turn_started_at") or turn):
                     item["by"], item["by_turn"] = s["id"], turn
+            if not first and not item.get("by"):
+                self._guess(item, now)
         self.merge()
+
+    def _guess(self, item, now):
+        """스크립트로 고친 문서는 훅으로 누가 고쳤는지 모른다. 그때 그 프로젝트에서 움직이던 세션이 하나뿐이면 그 세션으로 본다.
+        합칠 때만 쓴다. 앱에서만 승인할 일을 막는 데(risky_doc)는 쓰지 않는다."""
+        near = [s for s in self.sessions.values() if s["project"] == item["project"]
+                and (s["state"] in ("working", "waiting") or now - (s.get("heard_at") or 0) <= 10)]
+        if len(near) == 1:
+            item["guess"], item["guess_turn"] = near[0]["id"], near[0].get("turn_started_at")
 
     # --- 합치기 -------------------------------------------------------------------
     def merge(self):
@@ -518,7 +528,8 @@ class Board:
                 if not d.get("by") and d["project"] == host["project"] and d.get("found_at", 0) >= (turn or host["since"]) \
                         and any(alike(d["title"], q["question"]) for q in host["questions"]):
                     self._set(d, merged_into=host["key"])
-            new = [d for d in open_ if d.get("by") == host["session_id"] and d.get("by_turn") == turn]
+            new = [d for d in open_ if not d.get("settled") and (host["session_id"], turn) in (      # 이미 답한 것은 세지 않는다
+                (d.get("by"), d.get("by_turn")), (d.get("guess"), d.get("guess_turn")))]
             if not new:
                 continue
             same = len(new) == len(host["questions"])

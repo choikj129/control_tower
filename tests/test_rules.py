@@ -378,11 +378,11 @@ class Merge(Base):
 
 
 class MergeByText(Base):
-    """편집 도구가 아닌 길로 쓴 결정 문서. 누가 올렸는지 모르니 질문 글로 가린다"""
+    """편집 도구가 아닌 길로 쓴 결정 문서. 움직이는 세션이 하나면 그 세션으로 보고, 여럿이면 질문 글로 가린다"""
     DOC = "C:\\project\\workout_coach\\docs\\decision.md"
 
     def both(self, title, question, project="workout_coach"):
-        self.feed(ev("UserPromptSubmit", prompt="해 줘"))
+        self.feed(ev("UserPromptSubmit", prompt="해 줘"), ev("UserPromptSubmit", sid="s2", prompt="다른 일"))
         self.b.doc(self.DOC, project, doc((25, title)), T0 + 1)
         self.feed(request("AskUserQuestion", ask(question)), at=T0 + 2)
         return self.kinds()
@@ -396,6 +396,30 @@ class MergeByText(Base):
 
     def test_other_project(self):
         self.assertEqual(self.both("시작 요일을 무엇으로 정할지", "시작 요일을 무엇으로 정할까요?", "a"), ["question", "decision"])
+
+    def test_only_session(self):
+        """문서 제목과 창의 글이 달라도 합치고, 답하면 둘 다 사라진다(2026-12-28에 실제로 있던 일)"""
+        qs = ((28, "브리핑이 큰 거래를 작다고 쓰는 문제를 고친 뒤 1단계를 닫을지"), (29, "국내 장 시작 전 브리핑을 PC를 늦게 켠 날에도 만들지"))
+        asked = ask("오늘 첫 국내 브리핑이 계열사 거래의 비중이 작다고 썼습니다. 1단계를 어떻게 마무리할까요?",
+                    "국내 브리핑은 07:30에 만들고, 09:30까지 켠 날만 보충합니다. 어떻게 할까요?")
+        self.feed(ev("UserPromptSubmit", sid="s2", prompt="x"), ev("Stop", sid="s2"), at=T0 - 100)       # 쉬는 세션은 세지 않는다
+        self.feed(ev("UserPromptSubmit", prompt="해 줘"))
+        self.b.doc(self.DOC, "workout_coach", doc(*qs), T0 + 11)
+        self.feed(request("AskUserQuestion", asked), at=T0 + 19)
+        self.assertEqual([i["kind"] for i in self.b.due(T0 + 1900)], ["question"])
+        self.feed(done("AskUserQuestion", asked), at=T0 + 2000)
+        self.assertEqual(self.kinds(), [])
+        self.b.doc(self.DOC, "workout_coach", doc(*qs, (30, "새로 정할 것")), T0 + 2010)                  # 옮겨 적기 전에 하나를 더 묻는다
+        self.feed(request("AskUserQuestion", ask("이건 어떻게 할까요?")), at=T0 + 2020)
+        self.assertEqual(self.kinds(), ["question"])
+        self.feed(ev("Stop"), at=T0 + 2100)
+        self.assertEqual(self.kinds(), ["decision"] * 3)                                                # 끝까지 옮기지 않으면 다시 보인다
+
+    def test_seen_late(self):
+        """문서는 5초마다 읽어서 창이 뜬 뒤에 볼 수도 있다"""
+        self.feed(ev("UserPromptSubmit", prompt="해 줘"), request("AskUserQuestion", ask("어떻게 할까요?")))
+        self.b.doc(self.DOC, "workout_coach", doc((1, "시작 요일")), T0 + 4)
+        self.assertEqual(self.kinds(), ["question"])
 
 
 class Notify(Base):
