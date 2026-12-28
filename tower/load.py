@@ -7,7 +7,7 @@ from .usage import base_name
 EVERY = 5                                        # 재는 간격(초)
 GAP = 15                                         # 이보다 벌어지면(잠자기 등) 앞 표본과 잇지 않는다
 KINDS = {"cpu": "CPU", "memory": "메모리"}
-DEFAULT = {"cpu": 85, "memory": 90, "seconds": 60, "share": 25}
+DEFAULT = {"cpu": 85, "memory": 90, "seconds": 30, "share": 25}
 RANGE = {"cpu": (1, 100), "memory": (1, 100), "seconds": (10, 3600), "share": (1, 100)}
 LOWER = 10                                       # 기준보다 이만큼 내려가야 풀린 것으로 본다
 DEFENDER = "msmpeng"
@@ -100,7 +100,7 @@ class Load:
         homes = {sid: pid for pid, sid in sessions.items()}
         if len(self.outer) > 1000:
             self.outer.clear()
-        groups, defender = {}, [0, 0]
+        groups, defender, outside = {}, [0, 0], {}
         for p in procs.values():
             if p.pid == 0:
                 continue
@@ -110,6 +110,10 @@ class Load:
                 continue
             sid = self.owner(p.pid, procs, sessions, homes, tag)
             if not sid:
+                one = outside.setdefault(name, [0, 0, 0])
+                one[0] += 1
+                one[1] += used
+                one[2] += p.memory
                 continue
             g = groups.setdefault(sid, {"cpu": 0, "memory": 0, "programs": {}, "installs": False})
             g["cpu"] += used
@@ -119,15 +123,16 @@ class Load:
             one[0] += 1
             one[1] += used
             one[2] += p.memory
-        self.samples.append({"cpu": min(100, max(0, busy)), "memory": reading.memory, "groups": groups, "defender": defender})
+        self.samples.append({"cpu": min(100, max(0, busy)), "memory": reading.memory, "groups": groups, "defender": defender,
+                             "outside": outside})
         return True
 
-    # --- 1분 평균 -------------------------------------------------------------------
+    # --- 최근 평균(limits의 seconds 동안) -------------------------------------------------------------------
     def mean(self, pick):
         return sum(pick(s) for s in self.samples) / len(self.samples) if self.samples else 0
 
     def group(self, sid):
-        """세션 하나의 1분 평균. 메모리와 개수는 지금 것이다. 지금 도는 것이 없으면 None."""
+        """세션 하나의 최근 평균. 메모리와 개수는 지금 것이다. 지금 도는 것이 없으면 None."""
         latest = self.samples[-1]["groups"].get(sid) if self.samples else None
         if not latest:
             return None
@@ -153,6 +158,26 @@ class Load:
             return ""
         return max(busy, key=lambda g: g["cpu"])["sid"]
 
+    def cause(self, kind, sid):
+        """과부하의 원인을 잰 값으로만 정리한다(W54). 세션을 모르면 가장 많이 쓴 것 하나를 찾는다. 양은 PC 전체를 100%로 본 값이다."""
+        n = 1 if kind == "cpu" else 2
+        size = 1 if kind == "cpu" else 100 / self.total if self.total else 0
+        groups, latest = self.groups(), self.samples[-1]
+        defender = self.mean(lambda s: s["defender"][0]) if kind == "cpu" else latest["defender"][1] * size
+        out = {"programs": [], "defender": defender, "installs": self.guess(groups) if kind == "cpu" else "", "outside": None}
+        group = next((g for g in groups if g["sid"] == sid), None) if sid else None
+        if group:
+            programs = sorted(group["programs"], key=lambda p: -p[n + 1])
+            out["programs"] = [   # 가장 많이 쓴 것의 10%에 못 미치면 원인으로 적지 않는다
+                (name, count) for name, count, *used in programs[:3] if used[n - 1] * 10 >= programs[0][n + 1]]
+        else:
+            used = {name: self.mean(lambda s, name=name: s["outside"].get(name, (0, 0, 0))[1]) if kind == "cpu" else row[2] * size
+                    for name, row in latest["outside"].items()}
+            name = max(used, key=used.get, default=None)
+            if name is not None and used[name] / max(1, self.mean(lambda s: s[kind])) * 100 >= self.limits["share"]:
+                out["outside"] = name, latest["outside"][name][0], used[name]
+        return out
+
     # --- 과부하 --------------------------------------------------------------------
     def judge(self, at):
         """과부하가 어떻게 됐는지. [(began | cause | going | ended, 과부하)]"""
@@ -176,7 +201,7 @@ class Load:
                 # sid는 지금 원인인 세션(모르면 빈 글), top은 가장 많이 썼던 세션이고 기록에 남는다
                 on = self.now[kind] = {
                     "id": None, "kind": kind, "began": at - (self.need - 1) * EVERY, "seen": at, "ended": None, "peak": 0,
-                    "sid": "", "top": "", "share": 0, "defender": 0, "told_at": None, "phone_at": None, "told": set()}
+                    "sid": "", "top": "", "share": 0, "defender": 0, "why": None, "told_at": None, "phone_at": None, "told": set()}
             on["seen"] = at
             on["peak"] = max(on["peak"], *values)
             on["defender"] = max(on["defender"], self.mean(lambda s: s["defender"][0]))
@@ -189,6 +214,9 @@ class Load:
             on["sid"] = sid
             if sid and share > on["share"]:
                 on["top"], on["share"] = sid, share
+                on["why"] = self.cause(kind, sid)
+            elif on["why"] is None:
+                on["why"] = self.cause(kind, "")
             out.append((what, on))
         notes = {}
         for sid in {on["sid"] for on in self.now.values() if on["sid"]}:
@@ -209,11 +237,33 @@ class Load:
         fresh = [on for on in mine if key not in on["told"]]
         for on in fresh:
             on["told"].add(key)
+        if agent:                                # 하위 에이전트의 글은 사용자에게 보이지 않는다. 보고는 본 세션이 한다
+            text = text.replace(REPORT, "")
         return (text, fresh) if fresh else ("", [])
 
     def note(self, sid, kinds):
         group = self.group(sid)
         return words([(k, self.mean(lambda s, k=k: s[k]), self.share(k, group)) for k in kinds], group["programs"]) if group else ""
+
+
+def reason(why, project="", names=True):
+    """원인을 한 줄로. project는 설치하는 것으로 보이는 프로젝트, names가 거짓이면 세션 밖 프로그램의 이름을 뺀다(휴대폰)."""
+    out, busy = [], why["defender"] >= 10
+    guess = f", {project}의 패키지 설치 때문일 수 있어요" if project else ""
+    if why["programs"]:
+        out.append(", ".join(f"{name} {count}개" for name, count in why["programs"]))
+    elif why["outside"] and why["outside"][2] >= why["defender"]:
+        name, count, used = why["outside"]
+        out.append(f"세션이 아닌 프로그램{f' {name} {count}개' if names else ''}에서 {used:.0f}%")
+    elif not busy:
+        out.append("여러 프로그램이 나눠 쓰고 있어요")
+    if busy:
+        out.append(f"Microsoft Defender{'도' if out else '가'} {why['defender']:.0f}%{guess}")
+    return ". ".join(out)
+
+
+REPORT = (" 그리고 이번 답변에서 사용자에게 원인을 보고하세요. 무엇을 돌리다가 이렇게 됐는지, 왜 그렇게 돌렸는지, 어떻게 줄일지를 세 문장 안으로 "
+          "적습니다. 이미 아는 것만 쓰고, 알아내려고 무거운 명령을 새로 돌리지 마세요. 모르면 모른다고 적으세요.")
 
 
 def plain(name):
@@ -227,4 +277,4 @@ def words(uses, programs):
     names = ", ".join(f"{plain(n)} {count}개" for n, count, *_ in programs[:3] if plain(n))
     return (f"관제탑 알림: 지금 이 PC의 {whole}이고 과부하가 이어지고 있습니다. 이 세션이 시작한 프로그램이 {mine}를 쓰고 있습니다"
             + (f"({names})" if names else "") + ". 사용자의 PC가 느려지고 있으니 새 작업을 더 시작하지 말고, 남은 일은 동시에 도는 수를 "
-            "줄여 이어 가세요. 이미 도는 프로그램을 끝낼 필요는 없습니다. 이 글은 사용량을 알리는 자동 알림이고 사용자의 답이나 승인이 아닙니다.")
+            "줄여 이어 가세요. 이미 도는 프로그램을 끝낼 필요는 없습니다." + REPORT + " 이 글은 사용량을 알리는 자동 알림이고 사용자의 답이나 승인이 아닙니다.")

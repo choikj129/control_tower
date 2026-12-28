@@ -469,6 +469,7 @@ function loadHeading() {
   const [o, more] = S.load.hot;
   return !o ? "PC에 여유가 있어요" : more ? "CPU와 메모리를 가득 쓰고 있어요" : `${o.name}를 ${span(now() - o.began)}째 가득 쓰고 있어요`;
 }
+const loadCause = x => x.cause ? `원인: ${x.cause}` : "";
 const loadName = x => x.project || "닫힌 세션";
 function loadRow(x) {
   const pc = x.key === "load:pc", hot = pc ? S.load.hot.map(o => o.kind) : x.hot, only = hot.length === 1 && hot[0] === "memory";
@@ -496,7 +497,7 @@ function loadPast() {
   if (!past.length) return pill("최근 7일에 과부하가 없었어요");
   return [...Map.groupBy(past, r => dayName(r.began))].map(([day, rows]) => [pill(day), h("div", { class: "card hist" }, h("ul", null, rows.map(r => h("li", null,
     h("b", null, `${r.kind === "cpu" ? "CPU" : "메모리"} 과부하, ${span(r.ended - r.began)} 동안`),
-    h("span", null, `${r.share ? `${loadName(r)}에서 최고 ${pct(r.share)}` : "가장 많이 쓴 세션을 알 수 없었어요"}. PC 전체는 최고 ${pct(r.peak)}${r.defender >= 10 ? `. 같은 때 Microsoft Defender ${pct(r.defender)}` : ""}`),
+    h("span", null, `${r.share ? `${loadName(r)}에서 최고 ${pct(r.share)}` : "가장 많이 쓴 세션을 알 수 없었어요"}. PC 전체는 최고 ${pct(r.peak)}${r.cause ? `. ${loadCause(r)}` : r.defender >= 10 ? `. 같은 때 Microsoft Defender ${pct(r.defender)}` : ""}`),
     h("span", null, `${clock(new Date(r.began * 1000))}에 시작`)))))]);
 }
 function loadWhy() {
@@ -512,13 +513,13 @@ function loadChat(x) {
   const back = slim() && button("back", "0", { class: "back", "aria-label": "목록으로" }, icon("back"));
   const { limits, hot } = S.load;
   if (x.key === "load:pc") {
-    const cause = hot.find(o => o.sid), secs = span(limits.seconds);
+    const cause = hot.find(o => o.sid), secs = limits.seconds < 60 ? `${limits.seconds}초` : span(limits.seconds);
     return h("section", { class: "chat ct" }, h("header", null, h("span", { class: "mark", "aria-hidden": "true" }, logo(TOWER)), back,
       h("span", { class: `pf ct s${slim() ? 42 : 56}`, "aria-hidden": "true" }, h("i", null, logo(TOWER))),
       h("div", null, h("h2", null, "PC 전체"), h("p", null, cause ? `${loadName(cause)}에서 가장 많이 쓰고 있어요` : hot.length ? "어느 세션 때문인지는 몰라요" : `최근 ${secs}의 평균이에요`))),
     h("div", { class: "log" }, h("div", { class: "in" }, h("div", { class: "duo" },
       card("CPU", pct(S.load.cpu), meter(S.load.cpu, { hot: hotKind("cpu"), line: limits.cpu }), `${limits.cpu}%가 ${secs} 이어지면 알려요`),
-      card("메모리", pct(S.load.memory), meter(S.load.memory, { hot: hotKind("memory"), line: limits.memory }), `${limits.memory}%가 ${secs} 이어지면 알려요`)), loadPast())));
+      card("메모리", pct(S.load.memory), meter(S.load.memory, { hot: hotKind("memory"), line: limits.memory }), `${limits.memory}%가 ${secs} 이어지면 알려요`)), hot.map(o => o.cause && pill(`${o.name} 과부하의 ${loadCause(o)}`)), loadPast())));
   }
   const mine = hot.filter(o => o.sid === x.sid);
   return h("section", { class: `chat ${tint(x.project)}` }, h("header", null, !look(x.project).img && h("span", { class: "mark", "aria-hidden": "true" }, logo(look(x.project).s)), back, face(x, slim() ? 42 : 56),
@@ -540,7 +541,7 @@ function alerts() {
     ? ["off", "이 주소로는 열 수 없어요.", "터미널에서 python -m tower open 을 실행해 주세요."]
     : ["off", "관제탑이 꺼져 있어요.", (readClock ? `${clock(readClock)}에 마지막으로 읽은 내용이에요. ` : "") + "앱의 세션은 그대로 움직이고 있으니 앱에서 확인해 주세요."]];
   const hot = tab !== "pc" && !off() && S.load?.hot || [];
-  return h("div", { id: "alerts" }, hot.map(o => h("div", { class: "alert", role: "status" }, icon("ask"), h("p", null, h("b", null, `${o.name} 사용량이 ${span(now() - o.began)}째 높아요.`), " ", o.sid ? `${o.project || "닫힌 세션"}에서 ${pct(o.share)}를 쓰고 있어요.` : "어느 세션 때문인지는 몰라요."),
+  return h("div", { id: "alerts" }, hot.map(o => h("div", { class: "alert", role: "status" }, icon("ask"), h("p", null, h("b", null, `${o.name} 사용량이 ${span(now() - o.began)}째 높아요.`), " ", o.sid ? `${o.project || "닫힌 세션"}에서 ${pct(o.share)}를 쓰고 있어요.` : "어느 세션 때문인지는 몰라요.", " ", loadCause(o)),
     button("load", o.sid ? "load:" + o.sid : "load:pc", { class: "see" }, "보기"))), bars.map(([i, title, text]) => h("div", { class: "alert", role: "status" }, icon(i), h("p", null, h("b", null, title), " ", text))));
 }
 function times() {
@@ -595,7 +596,7 @@ function draw() {
   const own = at?.dataset?.own, mark = own !== undefined ? [at.selectionStart, at.selectionEnd] : null;
   const common = [tab, off(), denied, S.unsure, S.ready, S.sure, S.logos, small];
 
-  part("alerts", [common, S.alerts, S.load?.hot.map(o => [o.kind, o.sid, o.project, Math.round(o.share), span(now() - o.began)]), readClock?.getTime() * off()], alerts, el => $("#alerts").replaceWith(el));
+  part("alerts", [common, S.alerts, S.load?.hot.map(o => [o.kind, o.sid, o.project, o.cause, Math.round(o.share), span(now() - o.began)]), readClock?.getTime() * off()], alerts, el => $("#alerts").replaceWith(el));
   const showList = !small || !c, showChat = !small || !!c;
   if (!showList) { $(".list")?.remove(); delete seen.list; }
   if (!showChat) { $(".chat")?.remove(); delete seen.chat; }
