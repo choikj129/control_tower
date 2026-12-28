@@ -443,6 +443,14 @@ function times() {
     el.replaceChildren(h("b", null, span(s)), held ? " 기다렸어요" : late ? "째 기다리고 있어요. 30분을 넘겼어요" : "째 기다리고 있어요");
   }
 }
+let badge = -1;
+/** 설치한 앱의 작업표시줄 아이콘에 기다리는 일의 수를 붙인다(W37). 쓸 수 없는 브라우저에서는 아무 일도 하지 않는다. */
+function count() {
+  const n = off() ? 0 : waiting().length;
+  if (n === badge || !navigator.setAppBadge) return;
+  badge = n;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => { /* 배지 없이 쓴다 */ });
+}
 const seen = {};
 /** 달라졌을 때만 바꿔 그린다. */
 function part(name, sign, make, place) {
@@ -452,6 +460,7 @@ function part(name, sign, make, place) {
   place(make());
 }
 function draw() {
+  count();
   const c = chosen(), small = slim(), stage = $("#stage"), main = $("#main");
   stage.className = `live ${off() ? "off" : ""} ${small ? "slim" : ""}`;
   const at = document.activeElement, key = at?.dataset?.act && [at.dataset.act, at.dataset.id];
