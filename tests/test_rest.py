@@ -28,8 +28,8 @@ class Rest(Running):
 
     def test_app_only(self):
         """W20: 질문, 선택지, 요약 어디에 있어도 복사도 주지 않는다"""
-        for n, kw in enumerate(({"question": "PR을 올릴까요?"}, {"question": "이렇게 할까요?", "labels": ("배포하기",)},
-                                {"question": "진행할까요?", "recap": "이제 push하면 돼요"})):
+        for n, kw in enumerate(({"question": "배포할까요?"}, {"question": "이렇게 할까요?", "labels": ("배포하기",)},
+                                {"question": "진행할까요?", "recap": "이제 배포하면 돼요"})):
             with self.subTest(kw):
                 self.assertEqual(self.finish(**kw)["answer_in"], "app")
                 self.hook(ev("UserPromptSubmit", prompt=f"일 {n}"))
