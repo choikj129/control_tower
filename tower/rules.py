@@ -585,14 +585,26 @@ class Board:
                ("unreadable", "읽지 못한 결정 문서", [(d["project"], d["error"], d["path"]) for d in docs if d["error"]])]
         return [x for x in out if x[2]]
 
-    def working(self):
-        """프로젝트마다 가장 최근에 움직인 세션 하나와 나머지 수"""
+    def working(self, outer=None):
+        """프로젝트마다 (보일 세션, 나머지 세션 수, 하위 실행들, 움직인 때). outer는 {안쪽 세션: 그것을 띄운 세션}이다.
+        세션이 띄운 Claude 실행은 그 세션 아래에 넣는다(W49). 띄운 세션이 쉬고 있어도 하위 실행이 돌면 보인다."""
         by = {}
         for s in self.sessions.values():
-            if s["state"] == "working" and s["project"]:
-                by.setdefault(s["project"], []).append(s)
-        rows = [(max(v, key=lambda s: s["moved_at"] or 0), len(v) - 1) for v in by.values()]
-        return sorted(rows, key=lambda r: -(r[0]["moved_at"] or 0))
+            if s["state"] != "working" or not s["project"]:
+                continue
+            main = self.sessions.get((outer or {}).get(s["id"], ""))
+            main = main if main and main is not s and main["state"] != "ended" and main["project"] else None
+            mains, kids = by.setdefault((main or s)["project"], ({}, []))
+            mains[(main or s)["id"]] = main or s
+            if main:
+                kids.append(s)
+        when = lambda s: s["moved_at"] or 0
+        rows = []
+        for mains, kids in by.values():
+            parents = {outer[k["id"]] for k in kids}
+            lead = max(mains.values(), key=lambda s: (s["id"] in parents, when(s)))
+            rows.append((lead, len(mains) - 1, sorted(kids, key=lambda s: -when(s)), max(map(when, [*mains.values(), *kids]))))
+        return sorted(rows, key=lambda r: -r[3])
 
     # --- 알림 ---------------------------------------------------------------------
     def due(self, now):

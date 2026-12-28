@@ -271,6 +271,16 @@ class Tower(Running):
         self.assertIsNone(self.after(tool_name="Bash"))
         self.assertTrue(self.state()["load"]["rows"][0]["told"])
 
+    def test_kids(self):
+        """W49: 세션이 띄운 Claude 실행은 그 세션 아래에 나온다"""
+        self.pc.add(12, 11, "claude.exe")
+        self.rows[0]["status"] = "idle"
+        self.rows.append({"sessionId": INNER, "pid": 12, "cwd": str(self.root / "w1"), "status": "busy", "name": "w1-aa"})
+        self.app.look_agents()
+        self.ticks(2)
+        work, = self.state()["works"]
+        self.assertEqual((work["project"], work["resting"], [k["name"] for k in work["kids"]]), ("shop", True, ["w1"]))
+
     def test_tell_on_prompt(self):
         self.ticks(13, p11=95)
         self.assertEqual(self.after("UserPromptSubmit", "/hook", prompt="이어서 해 줘")["hookEventName"], "UserPromptSubmit")

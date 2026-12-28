@@ -84,6 +84,7 @@ const talkJob = x => x.jobs.findIndex(j => j.sid === talk.sid);
 const talking = x => !!x && talk?.room === x.key && (!x.jobs || talkJob(x) >= 0);
 const isLoad = x => x.key.startsWith("load:"), isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRoutine = x => x.key.startsWith("routine:"), isRecent = x => x.key.startsWith("recent:") || isRoutine(x);
 const unsure = x => !isLoad(x) && !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
+const doing = x => x.doing || (x.resting ? `하위 실행 ${x.kids.length}개가 돌고 있어요` : "하는 일은 알 수 없음");
 const dim = x => isGroup(x) || isLoad(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
 const look = p => S.logos[p] || { s: 0, c: 0, img: "" };
 const tint = p => look(p).tint ? "im " + tinted(look(p).tint) : "c" + look(p).c;
@@ -176,11 +177,14 @@ function row(x) {
   }
   const work = isWork(x), side = work ? (x.others ? `외 ${x.others}개` : "") : isClosed(x) ? "" : SHORT[x.kind];
   const time = work ? (dim(x) ? h("time", null, "모름") : h("time", { "data-ago": x.moved })) : h("time", { "data-wait": x.since, "data-late": !isClosed(x) });
-  const line = work ? (dim(x) ? x.said : x.doing || "하는 일은 알 수 없음") : x.title;
+  const line = work ? (dim(x) ? x.said : doing(x)) : x.title;
   return h("li", null, button("pick", x.key, { ...base, class: `row ${tint(x.project)} ${dim(x) && !off() ? "faint" : ""}` }, face(x, 48),
     h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, x.project), h("small", null, side), !work && x.urgent && h("em", null, "급함"), time),
-      h("span", { class: "pv" }, line))));
+      h("span", { class: "pv" }, line))), work && x.kids.length > 0 && kids(x));
 }
+/** 이 세션이 띄운 Claude 실행(W49). 눌러서 볼 것이 없어 글로만 보인다. */
+const kids = x => h("ul", { class: "kids", "aria-label": `${x.project}의 하위 실행` }, x.kids.map(k => h("li", null,
+  h("b", null, k.name), h("span", null, k.doing), dim(x) ? h("time", null, "모름") : h("time", { "data-ago": k.moved }))));
 function heading() {
   if (tab === "pc") return loadHeading();
   if (tab === "recent") return S.recent.length ? `최근 7일에 프로젝트 ${S.recent.length}개에서 일했어요` : "최근 7일에 한 작업이 없어요";
@@ -302,7 +306,7 @@ function head(x) {
   return h("header", null, !look(x.project).img && h("span", { class: "mark", "aria-hidden": "true" }, logo(look(x.project).s)), backButton(),
     button("logo", "0", { class: "lg", "aria-expanded": String(picker), "aria-label": `${x.project} 로고 바꾸기`, title: "로고 바꾸기" },
       face(x, slim() ? 42 : 56), h("span", { class: "ed" }, icon("edit"))),
-    h("div", null, h("h2", null, x.title || x.project), h("p", null, inTalk(x) ? talkName(x, x.jobs[talkJob(x)]) : isRoutine(x) ? `${x.when ? x.when + ", " : ""}최근 7일에 ${x.jobs.length}번` : isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : x.session ? `${x.session}, 일하는 중` : "일하는 중") : `${sessionName(x)}, ${kindName(x)}`)),
+    h("div", null, h("h2", null, x.title || x.project), h("p", null, inTalk(x) ? talkName(x, x.jobs[talkJob(x)]) : isRoutine(x) ? `${x.when ? x.when + ", " : ""}최근 7일에 ${x.jobs.length}번` : isRecent(x) ? `최근 7일에 세션 ${x.jobs.length}개` : work ? (dim(x) ? "일하는지 몰라요" : `${x.session ? x.session + ", " : ""}${x.resting ? "하위 실행이 도는 중" : "일하는 중"}`) : `${sessionName(x)}, ${kindName(x)}`)),
     tools);
 }
 /** 날짜마다 나누고, 세션마다 말풍선 하나에 마지막에 한 일을 보인다. 채팅 앱처럼 최신이 맨 아래다. */
@@ -389,7 +393,7 @@ function body(x) {
   if (isWork(x)) {
     return [dim(x) ? pill("움직인 지는 몰라요") : h("p", { class: "pill", "data-moved": x.moved }),
       x.said && h("div", { class: "msg me" }, h("div", { class: "b" }, x.said)),
-      !dim(x) && say(x, x.doing || "하는 일은 알 수 없어요")];
+      !dim(x) && say(x, doing(x))];
   }
   const st = RESULT[status(x)] ? status(x) : !can(x) && touched(x) ? "already" : "", ask = !st && can(x);
   const out = [isClosed(x) ? pill("답하지 않은 채 세션이 닫혔어요") : h("p", { class: "pill", "data-waited": x.since, "data-held": x === hold })];
