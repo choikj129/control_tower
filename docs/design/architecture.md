@@ -66,6 +66,7 @@
 - 3번 이어서 실패하면 "모름"으로 바꾼다([자료와 규칙](data-and-rules.md) 5절).
 
 ## 4. 결정 문서 읽기
+- 프로젝트를 모아 둔 폴더는 `C:\project`이고 `config.local.json`의 `projects_root`로 바꾼다(W53). 아래 글의 `C:\project`는 이 폴더를 뜻한다.
 - `C:\project` 아래 프로젝트의 `docs/decision.md`를 5초마다 수정 시각만 보고, 바뀌었을 때 읽는다. 사용자가 웹에서 답할 때 그 질문의 답 줄만 쓴다([웹에서 답하기](web-answer.md) 3절).
 - **worktree(W50):** 프로젝트가 git 저장소의 본 폴더면 그 저장소의 worktree에 있는 `docs/decision.md`도 읽는다. 문서는 갈라질 때 복사된 것이라 새로 생긴 것만 남긴다(`tower/watch.py`의 `only_new`).
   1. 제목이 본 폴더의 문서에도 있으면 뺀다.

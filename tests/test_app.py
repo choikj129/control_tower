@@ -16,9 +16,33 @@ from unittest import mock
 
 from tests.test_rules import ask, doc, ev, request, row
 from tower import notify, watch
-from tower.app import App
+from tower.app import ROOT, App, load_config, projects_root
 from tower.server import Server
 from tower.store import Store, check_png, pick
+
+
+class Config(unittest.TestCase):
+    def test_projects_root(self):
+        """W53: 적은 폴더의 결정 문서를 읽고, 적지 않았거나 틀린 값이면 기본값을 쓴다"""
+        with tempfile.TemporaryDirectory() as tmp:
+            made = Path(tmp) / "work" / "shop" / "docs" / "decision.md"
+            made.parent.mkdir(parents=True)
+            made.write_text("## 질문\n\n### Q1. 정할 것\n\n※ 답변:\n", encoding="utf-8")
+            file = Path(tmp) / "config.local.json"
+            file.write_text(json.dumps({"projects_root": (Path(tmp) / "work").as_posix()}), encoding="utf-8-sig")
+            app = App(Path(tmp) / "data", free_port(), load_config(file), read_agents=lambda: [], read_entries=dict)
+            try:
+                self.assertEqual([p for p, _ in app.docs.paths().values()], ["shop"])
+                self.assertEqual(Path(app.board.root), Path(tmp) / "work")
+            finally:
+                app.store.close()
+            with self.assertLogs("tower", "WARNING"):
+                for text in ('{"projects_root": "C:\\work"}', "[]"):       # 역슬래시를 하나만 쓴 파일, 모양이 다른 파일
+                    file.write_text(text, encoding="utf-8")
+                    self.assertEqual(load_config(file), {})
+                for wrong in ("work", "", 3):
+                    self.assertEqual(projects_root({"projects_root": wrong}), ROOT)
+        self.assertEqual(projects_root({}), ROOT)
 
 
 def png(w=2, h=2):

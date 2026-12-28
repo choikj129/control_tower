@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tower import setup
+from tower import docs, setup
 
 OLD = {"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "a", "timeout": 5}]}],
                                "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "b"}]}]}, "z": [1]}
@@ -44,6 +44,17 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.run_("uninstall"), 0)
         self.assertEqual((self.settings.read_bytes(), self.rules.read_bytes()), (before, RULES.encode("utf-8")))
         self.assertFalse((self.home / "skills/kickoff").exists())
+
+    def test_files(self):
+        """harness의 훅은 모두 되돌릴 때 알아보는 주소이고, 나눠 주는 결정 문서 양식은 관제탑이 읽는다"""
+        made = [h for entries in setup.hooks("T").values() for e in entries for h in e["hooks"]]
+        self.assertEqual({h["url"] for h in made}, setup.URLS)
+        self.assertEqual({h["headers"]["X-Tower-Token"] for h in made}, {"T"})
+        text = (setup.FILES / "decision.md").read_text(encoding="utf-8")
+        form = text.split("```markdown\n")[1].split("```")[0].replace("<N>", "1")
+        got = docs.parse(form)
+        self.assertEqual((len(got["questions"]), len(got["assumptions"])), (1, 1))
+        self.assertEqual((len(got["questions"][0]["options"]), got["questions"][0]["answerable"]), (2, True))
 
     def test_twice(self):
         self.run_("install")

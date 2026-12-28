@@ -16,6 +16,7 @@ Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다�
 | docs/design/web-answer.md | 웹에서 답하기: 답을 전하는 길, 앱에서만 승인할 일, 만들기 전에 한 시험의 결과 |
 | docs/design/global-settings.md, kickoff-skill.md | 전역 설정에 더할 것과 되돌리는 방법, 스킬 글 |
 | docs/guide/how-it-works.md | 지침, 스킬, 훅, 서버가 어떻게 이어져 움직이는지 한 번에 볼 때 |
+| harness/README.md | 로컬 하네스(`~/.claude/`)에 넣는 훅, 지침, 스킬, 결정 문서 양식의 원본을 고칠 때 |
 | docs/guide/usage.md | 켜고 끄기, 전역 설정에 넣고 되돌리기, 이상할 때, 알려진 한계 |
 | docs/design/traceability.md | 요구사항마다 설계한 곳과 시험 방법 |
 | docs/research/ask-window-test.md | 선택 질문 창으로 묻게 하는 규칙의 시험 결과 |

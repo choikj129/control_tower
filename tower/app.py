@@ -17,18 +17,20 @@ from .usage import Failed
 
 BASE = Path(__file__).resolve().parent.parent
 PORT = 8780
+ROOT = "C:\\project"                              # 프로젝트를 모아 둔 폴더. config.local.json의 projects_root로 바꾼다
 HOLD = 55 * 60                                   # 훅의 제한 시간(60분)보다 먼저 끝낸다
 CONFIRM = 10
 log = logging.getLogger("tower")
 
 
 class App:
-    def __init__(self, data=BASE / "data", port=PORT, config=None, root="C:\\project", read_agents=watch.agents,
+    def __init__(self, data=BASE / "data", port=PORT, config=None, root=None, read_agents=watch.agents,
                  read_entries=watch.entries, docs=None, clock=time.time, transcripts=None, usage=None):
         self.data, self.port, self.clock = Path(data), port, clock
         self.store = Store(self.data)
         self.config = load_config() if config is None else config
         self.tokens = load_tokens(self.data)
+        root = root or projects_root(self.config)
         self.board = Board(root)
         self.lock = threading.RLock()
         self.inbox = queue.Queue()
@@ -669,9 +671,28 @@ def ago(seconds):
 
 def load_config(path=BASE / "config.local.json"):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        got = json.loads(Path(path).read_text(encoding="utf-8-sig"))         # PowerShell이 앞에 붙이는 표시(BOM)가 있어도 읽는다
+        if isinstance(got, dict):
+            return got
+        raise ValueError
+    except OSError:
         return {}
+    except ValueError:
+        log.warning("config.local.json을 읽지 못해 기본값을 씀")
+        return {}
+
+
+def projects_root(config):
+    """프로젝트를 모아 둔 폴더(W53). 적지 않았거나 전체 경로가 아니면 C:\\project"""
+    root = config.get("projects_root")
+    if root is None:
+        return ROOT
+    if isinstance(root, str) and Path(root).is_absolute():
+        if not Path(root).is_dir():
+            log.warning("projects_root 폴더가 없음")
+        return root
+    log.warning("projects_root가 전체 경로가 아니어서 기본값을 씀")
+    return ROOT
 
 
 def load_tokens(data):

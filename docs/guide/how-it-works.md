@@ -57,7 +57,7 @@ Claude가 글로 묻고 차례를 끝내면 그 세션은 할 일을 마친 세�
 
 훅만으로는 놓치는 것이 있어 두 가지를 더 읽는다.
 - **세션 상태:** `claude agents --json`을 평소 30초, 기다리는 창이 있으면 약 3초마다 읽어 맞춰 본다. 훅을 놓쳤으면 "무엇을 묻는지는 받지 못했어요"로 보인다.
-- **결정 문서:** `C:\project` 아래 프로젝트의 `docs/decision.md`를 5초마다 수정 시각만 보고, 바뀌었으면 읽는다.
+- **결정 문서:** `C:\project`(`config.local.json`의 `projects_root`로 바꿈) 아래 프로젝트의 `docs/decision.md`를 5초마다 수정 시각만 보고, 바뀌었으면 읽는다.
 
 ## 4. 일이 흘러가는 모습
 ### 가. 선택 질문에 웹에서 답하기
@@ -144,4 +144,4 @@ Claude가 앱의 마무리 상자로 물으면 나온다. "답이 없으면 못 
 | 세션 상태와 결정 문서 읽기 | `tower/watch.py`, `tower/docs.py` |
 | CPU·메모리 읽기 / 세션으로 묶기와 과부하 규칙 | `tower/usage.py` / `load.py` |
 | 휴대폰 알림 / 저장 / 전역 설정에 넣고 빼기 / 자동으로 켜기 | `tower/notify.py` / `store.py` / `setup.py` / `autostart.py` |
-| 전역에 넣는 지침과 스킬의 글 | `tower/files/ask-rule.md`, `tower/files/kickoff.md` |
+| 전역에 넣는 지침과 스킬의 글 | `harness/`(훅은 `hooks.json`) |

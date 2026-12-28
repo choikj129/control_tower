@@ -49,7 +49,7 @@ CREATE TABLE logo (
   project TEXT PRIMARY KEY, auto_symbol INTEGER, auto_color INTEGER,  -- 자동으로 붙인 것
   symbol INTEGER, color INTEGER, image TEXT);                         -- 지금 쓰는 것. image는 data/logos 안의 파일 이름
 ```
-- 프로젝트 이름은 `C:\project` 바로 아래 폴더 이름이다. 그 밖의 폴더는 마지막 폴더 이름을 쓴다.
+- 프로젝트 이름은 `C:\project`(`projects_root`로 바꿈, W53) 바로 아래 폴더 이름이다. 그 밖의 폴더는 마지막 폴더 이름을 쓴다.
 - `gone_why`, `notified_at`, `answer_why`, `answered_in`은 2주 뒤 판단(요구사항 9절)에 쓴다.
 
 ## 3. 상태가 바뀌는 규칙
