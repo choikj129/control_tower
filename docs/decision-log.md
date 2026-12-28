@@ -38,3 +38,4 @@
 - Q30 (차단) 과부하를 사용자에게 알리는 방법 → 관제탑 화면과 휴대폰. 휴대폰에는 프로젝트 이름, 종류, 사용량 숫자만 — 쉬는 세션에는 바로 전하지 못함. 적용: requirements/resource-watch-requirements.md 5절, CLAUDE.md (2026-12-28)
 - Q31 (차단) 쉬는 세션이 과부하의 원인일 때 → 깨우지 않고 사용자에게만 바로 알림. 세션에는 다음 지시 때 전함 — 전역 훅과 토큰을 늘리지 않음. 적용: requirements/resource-watch-requirements.md 5절 (2026-12-28)
 - Q32 (차단) CPU·메모리 관제를 켜는 때 → 만드는 대로 바로 켬 — 사용자가 정함. 2주 사용의 비교가 흐려질 수 있어 켠 때를 적고 알림을 나눠 셈. 적용: requirements/resource-watch-requirements.md 5절 (2026-12-28)
+- Q33 (차단) PC 사용량 화면의 디자인 → 견본대로 확정: 목록 맨 위 오른쪽에 CPU와 메모리를 늘 보이고, 누르면 많이 쓰는 세션의 목록이 나옴 — 탭을 늘리지 않고 확정한 화면의 모양을 그대로 씀. 적용: design/resource-watch.md 8절, design/mockup-usage.html (2026-12-28)

@@ -6,7 +6,7 @@ Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다�
 | 문서 | 언제 읽나 |
 |---|---|
 | docs/requirements/waiting-list-requirements.md | 무엇을 만들고 어떻게 확인하는지. 다른 문서와 다르면 이것이 우선 |
-| docs/requirements/resource-watch-requirements.md | CPU·메모리 관제와 알림(W39~W48)을 설계하거나 만들 때. 아직 구현 전 |
+| docs/requirements/resource-watch-requirements.md | CPU·메모리 관제와 알림(W39~W48)을 고칠 때 |
 | docs/design/resource-watch.md, mockup-usage.html | 사용량 재기, 세션 찾기, 과부하 규칙, 알림, 화면의 설계와 견본 |
 | docs/planning/waiting-list-service.md | 서비스 설명, 훅 연결 방법(7절), 실험 방법(8절) |
 | docs/planning/waiting-list-start-prompt.md | 다음 단계 세션에 붙여 넣을 글 |

@@ -11,7 +11,7 @@ from pathlib import Path
 from .app import PORT
 
 FILES = Path(__file__).resolve().parent / "files"
-URLS = {f"http://127.0.0.1:{PORT}/hook", f"http://127.0.0.1:{PORT}/hook/ask"}
+URLS = {f"http://127.0.0.1:{PORT}/hook", f"http://127.0.0.1:{PORT}/hook/ask", f"http://127.0.0.1:{PORT}/hook/load"}
 AFTER = "## 사용자 검토 사항"
 RULES = (("ask-rule.md", AFTER),)                # 더할 글과 그 앞에 올 절
 
@@ -27,7 +27,9 @@ def hooks(token):
     return {
         "PermissionRequest": [{"hooks": h}, {"matcher": "AskUserQuestion", "hooks": w}],
         "PostToolUse": [{"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": h},
-                        {"matcher": "mcp__ccd_turn__(wrap_up|update_plan)", "hooks": h}],
+                        {"matcher": "mcp__ccd_turn__(wrap_up|update_plan)", "hooks": h},
+                        {"matcher": "Bash|PowerShell", "hooks": [one("/hook/load", 1)]}],
+        "PostToolUseFailure": [{"matcher": "Bash|PowerShell", "hooks": [one("/hook/load", 1)]}],
         **{e: [{"hooks": h}] for e in ("UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd")}}
 
 

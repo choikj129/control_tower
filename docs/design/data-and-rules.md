@@ -42,6 +42,9 @@ CREATE TABLE item (
   gone_at REAL, gone_why TEXT, notified_at REAL, notify_skip TEXT);
 CREATE TABLE event (at REAL, session_id TEXT, name TEXT, note TEXT);  -- 원문 없이 이름과 시각
 CREATE TABLE source (name TEXT PRIMARY KEY, ok_at REAL, fail_at REAL, why TEXT);
+CREATE TABLE overload (  -- 과부하 한 번에 한 줄. 규칙은 resource-watch.md 4, 7절
+  id INTEGER PRIMARY KEY, kind TEXT, began REAL, seen REAL, ended REAL, peak REAL, session_id TEXT, project TEXT, session TEXT,
+  share REAL, defender REAL, told_at REAL, phone_at REAL);
 CREATE TABLE logo (
   project TEXT PRIMARY KEY, auto_symbol INTEGER, auto_color INTEGER,  -- 자동으로 붙인 것
   symbol INTEGER, color INTEGER, image TEXT);                         -- 지금 쓰는 것. image는 data/logos 안의 파일 이름
@@ -129,6 +132,7 @@ CREATE TABLE logo (
 - 비밀값은 가리고 한 줄에 150자까지 보낸다. 배경, 선택지, 원래 명령, 지시는 보내지 않는다.
 - 알리지 않는 것: 나중에 볼 것, 서버를 켰을 때 이미 1시간 넘은 것.
 - **보내는 곳은 관제탑 하나다(Q28).** `integrate_decisions`도 결정 문서의 새 질문을 알려 같은 질문이 두 번 왔다. 그쪽은 `config.json`의 `"notify": false`로 껐다. 다시 켜려면 `true`로 바꾼다. 결정과 합친 창의 질문은 한 번만 알린다. 관제탑이 꺼져 있으면 알림이 오지 않는다.
+- 과부하 알림은 이 규칙과 따로 움직인다([CPU·메모리 관제](resource-watch.md) 6절).
 - 앱도 보고 있지 않은 세션이 끝나면 PC 알림을 띄운다. 관제탑은 PC 알림을 만들지 않는다.
 
 ## 8. 일하는 중인 세션 (W11)
