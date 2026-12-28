@@ -33,3 +33,8 @@
 - Q3 변경 (차단) 휴대폰 알림에 담는 내용 → 프로젝트 이름, 종류에 질문의 제목을 더함 — 사용자 요청("결정 문서 알림처럼 자세히"). 배경, 선택지, 명령, 지시는 그대로 보내지 않음. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md, CLAUDE.md (2026-12-27)
 - Q24 변경 (차단) 휴대폰으로 알리는 때 → 2분 알림을 없애고 30분 뒤 한 번만 — 사용자 요청. 모든 기다리는 일에 같게 적용. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md 7절 (2026-12-27)
 - (차단) 작업표시줄 아이콘에 붙는 Chrome 프로필 그림을 없애는 방법 → 관제탑 전용 Chrome 자료 폴더로 분리 — 프로필 그림은 Chrome이 붙여 화면 코드로 끌 수 없음. 요구사항 W38로 더함. 적용: requirements/waiting-list-requirements.md, design/architecture.md 7절 (2026-12-28)
+- (차단) CPU·메모리 관제의 범위 → 세션별 사용량 보기와 알림만 만들고 명령을 막는 기능은 뺌 — 사용자가 정함. 요구사항 W39~W48로 더함. 적용: requirements/resource-watch-requirements.md (2026-12-28)
+- Q29 (차단) 과부하로 보는 기준 → CPU 85% 또는 메모리 90%가 1분 이어질 때 — 짧은 빌드에는 대체로 알리지 않음. 설정으로 바꿀 수 있게 함. 적용: requirements/resource-watch-requirements.md 5절 (2026-12-28)
+- Q30 (차단) 과부하를 사용자에게 알리는 방법 → 관제탑 화면과 휴대폰. 휴대폰에는 프로젝트 이름, 종류, 사용량 숫자만 — 쉬는 세션에는 바로 전하지 못함. 적용: requirements/resource-watch-requirements.md 5절, CLAUDE.md (2026-12-28)
+- Q31 (차단) 쉬는 세션이 과부하의 원인일 때 → 깨우지 않고 사용자에게만 바로 알림. 세션에는 다음 지시 때 전함 — 전역 훅과 토큰을 늘리지 않음. 적용: requirements/resource-watch-requirements.md 5절 (2026-12-28)
+- Q32 (차단) CPU·메모리 관제를 켜는 때 → 만드는 대로 바로 켬 — 사용자가 정함. 2주 사용의 비교가 흐려질 수 있어 켠 때를 적고 알림을 나눠 셈. 적용: requirements/resource-watch-requirements.md 5절 (2026-12-28)
