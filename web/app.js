@@ -260,6 +260,7 @@ function bar(x) {
   const one = (text, b = go()) => h("footer", null, h("div", { class: "bar" }, h("span", null, text), b));
   const st = status(x);
   if (st === "saved") return one("세션에 붙여 넣으면 이어서 해요", button("paste", x.key, { class: "go" }, "문장 복사"));
+  if (isWork(x)) return one("이어서 지시하려면 앱에서 해요");
   const told = { sent: "도착했는지 확인하고 있어요", received: "세션이 이어서 하고 있어요", failed: "앱에서 확인해 주세요", already: "앱에서 먼저 답했어요" }[st];
   if (told) return one(told);
   if (isClosed(x)) return one("세션을 열면 이어서 답해요");
@@ -423,7 +424,7 @@ function chat(x) {
   }
   if (isGroup(x)) return groupChat(x);
   return h("section", { class: `chat ${tint(x.project)} ${dim(x) && !off() ? "fade" : ""}` }, head(x), picker && pickerBox(x.project),
-    h("div", { class: "log" }, h("div", { class: "in" }, body(x))), inTalk(x) ? talkBar(talkJob(x)) : !isWork(x) && !isRecent(x) && bar(x));
+    h("div", { class: "log" }, h("div", { class: "in" }, body(x))), inTalk(x) ? talkBar(talkJob(x)) : !isRecent(x) && bar(x));
 }
 
 // --- PC 사용량 (docs/design/resource-watch.md 8절) -----------------------------------
@@ -867,7 +868,7 @@ document.addEventListener("click", e => {
     if (c.kind === "decision") return copy(c.doc_path, "결정 문서의 위치를 복사했어요");
     if (!c.link) return copyPlace(c);
     location.href = c.link;
-    toast(`앱에서 "${c.session}" 세션을 열어요. 안 열리면 이름과 폴더를 복사해 찾아 주세요.`);
+    toast(`앱에서 "${c.session}" 세션을 열어요. 안 열리면 ${isWork(c) ? "이름을 앱에서" : "이름과 폴더를 복사해"} 찾아 주세요.`);
   }
 });
 document.addEventListener("input", e => {

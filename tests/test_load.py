@@ -280,6 +280,9 @@ class Tower(Running):
         self.ticks(2)
         work, = self.state()["works"]
         self.assertEqual((work["project"], work["resting"], [k["name"] for k in work["kids"]]), ("shop", True, ["w1"]))
+        self.assertEqual((work["link"], work["cwd"]), ("", self.rows[0]["cwd"]))    # 앱의 세션을 모르면 이름과 폴더를 복사한다(W52)
+        self.app.board.sessions[work["key"].removeprefix("work:")]["host_id"] = "local_x"
+        self.assertEqual(self.state()["works"][0]["link"], "claude://claude.ai/epitaxy/local_x")
 
     def test_tell_on_prompt(self):
         self.ticks(13, p11=95)

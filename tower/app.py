@@ -430,7 +430,8 @@ class App:
             waiting, closed = [self._item(i) for i in b.waiting()], [self._item(i) for i in b.closed()]
             with self.load_lock:
                 outer = dict(self.load.outer)    # 사용량을 재면서 알아낸 것. 재지 못하면 비어 있고 전처럼 따로 보인다
-            works = [{"key": "work:" + s["id"], "project": s["project"], "session": s["name"], "said": s["last_prompt"],
+            works = [{"key": "work:" + s["id"], "project": s["project"], "session": s["name"], "cwd": s.get("cwd") or "", "said": s["last_prompt"],
+                      "link": recent.link(s.get("host_id") or ""),
                       "doing": s["step"], "moved": moved or None, "resting": s["state"] != "working",
                       "kids": [{"name": k["project"] if k["project"] != s["project"] else k["name"] or k["project"],
                                 "doing": k["step"], "moved": k["moved_at"]} for k in kids]} for s, kids, moved in b.working(outer)]
