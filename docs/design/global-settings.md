@@ -5,7 +5,7 @@
 
 | 바꿀 곳 | 더하는 것 | 넣는 때 |
 |---|---|---|
-| `~/.claude/settings.json` | 훅 11칸(아래 1절) | 8칸은 서버가 다 만들어지고, 꺼진 상태와 멈춘 상태의 시험을 통과한 뒤. 답을 기다리는 한 칸은 [웹에서 답하기](web-answer.md) 8절의 시험도 통과한 뒤. 과부하를 알리는 두 칸은 따로 승인받고 넣는다 |
+| `~/.claude/settings.json` | 훅 12칸(아래 1절) | 8칸은 서버가 다 만들어지고, 꺼진 상태와 멈춘 상태의 시험을 통과한 뒤. 답을 기다리는 두 칸(`Bash`는 2026-12-28에 더함)은 [웹에서 답하기](web-answer.md) 8절의 시험도 통과한 뒤. 과부하를 알리는 두 칸은 따로 승인받고 넣는다 |
 | `~/.claude/CLAUDE.md` | 선택 질문 창으로 묻게 하는 규칙(2절) | 위와 같은 날. 비교가 흐려지지 않게 한다 |
 | `~/.claude/skills/kickoff/SKILL.md` | [지시를 돕는 스킬](kickoff-skill.md) | 위와 같은 날 |
 
@@ -15,7 +15,8 @@
 {
   "PermissionRequest": [
     {"hooks": [H]},
-    {"matcher": "AskUserQuestion", "hooks": [W]}
+    {"matcher": "AskUserQuestion", "hooks": [W]},
+    {"matcher": "Bash", "hooks": [W]}
   ],
   "PostToolUse": [
     {"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": [H]},
@@ -30,7 +31,7 @@
   "SessionEnd": [{"hooks": [H]}]
 }
 ```
-`H`는 모두 같다. `W`는 웹의 답을 기다리는 한 칸, `L`은 과부하를 알리는 두 칸이다.
+`H`는 모두 같다. `W`는 웹의 답을 기다리는 두 칸, `L`은 과부하를 알리는 두 칸이다.
 ```json
 {"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}
 ```
