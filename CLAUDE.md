@@ -25,6 +25,7 @@ Claude 데스크톱 앱의 여러 세션 가운데 **사용자의 답을 기다�
 | docs/research/phase1-check.md | 1단계 확인 결과, 2주 사용의 날짜와 견줄 값, 확인하지 못한 것 |
 | docs/research/wait-pattern.md | 어떤 기다림이 얼마나 많은지, 다시 재는 법 |
 | docs/research/question-pattern.md | 하루에 무엇을 얼마나 묻는지, 질문을 줄이는 규칙, 다시 재는 법 |
+| docs/research/review-methods.md | 리뷰 병목을 줄이는 방법의 조사 결과, 관제탑에 옮길 만한 것과 맞지 않는 것 |
 | docs/decision-log.md | 이미 정한 것. 작업 전에 확인한다 |
 | docs/decision.md | 사용자의 답을 기다리는 질문과 검토할 가정 |
 
