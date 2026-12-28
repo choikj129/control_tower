@@ -532,6 +532,8 @@ class App:
             if data.get("hash") != view_hash(i):
                 return {"state": "changed", "why": "질문이 바뀌었어요. 다시 읽고 답해 주세요"}
             given = answer.read_picks(i["questions"], data.get("answers"))
+            if i["kind"] == "permission" and isinstance(given[0], str):
+                raise ValueError                 # 권한은 허용과 거부만 받는다
             if answer.forbidden(given):
                 return {"state": "app_only", "why": "이 내용은 앱에서 답해 주세요. 보내지 않았어요"}
             if i["kind"] == "decision":
@@ -544,8 +546,8 @@ class App:
             return self._send(i, hold, given) if hold else {"state": "app", "why": "앱에서 답해 주세요"}
 
     def _attach(self, hold, now):
-        """질문 항목에 기다리는 연결을 잇는다. 한 세션에서 하나만 붙잡는다."""
-        i = self.board.ask_item(self.board.sessions[hold.sid], hold.ev["tool_input"], now)
+        """질문이나 권한 항목에 기다리는 연결을 잇는다. 한 세션에서 하나만 붙잡는다."""
+        i = self.board.request_item(self.board.sessions[hold.sid], hold.ev["tool_name"], hold.ev["tool_input"], now)
         for key in [k for k, w in self.held.items() if w.sid == hold.sid]:
             self._let_go(key, WHY_KIND)
         if why := self._risk(i):
@@ -554,10 +556,15 @@ class App:
         hold.key = i["key"]
         self.held[hold.key] = hold
         self.board._set(i, answer_in="web", answer_why="", answer_state="")
+        if i["kind"] == "permission":
+            self.board._set(i, questions=[{"question": i["title"], "header": "", "multi": False, "options": answer.YES_NO}])
 
     def _risk(self, item):
         """결정 문서에만 적힌 위험한 일을 묻는 것일 수 있나. 세션 폴더와 그 위 폴더, 그 저장소의 모든 worktree,
-        같은 프로젝트의 세션들이 고친 문서를 지금 읽어 본다. 확실하지 않으면 막는다."""
+        같은 프로젝트의 세션들이 고친 문서를 지금 읽어 본다. 확실하지 않으면 막는다.
+        권한은 실행할 명령을 그대로 보고 정하므로 문서를 보지 않는다."""
+        if item["kind"] == "permission":
+            return ""
         if why := self.board.risky_doc(item):
             return why
         s = self.board.sessions.get(item["session_id"]) or {}
@@ -590,7 +597,7 @@ class App:
         self.held.pop(key).free()
         i = self.board.items.get(key)
         if i and i["state"] == "waiting":
-            self.board._set(i, answer_in="app", answer_why=why or WHY_KIND)
+            self.board.only_app(i, why or WHY_KIND)
 
     def _settle(self):
         """풀린 질문의 연결을 끝낸다. 결정 문서의 앱에서만 승인할 일을 묻는 것일 수 있으면 놓는다."""
@@ -598,7 +605,7 @@ class App:
             i = self.board.items.get(key)
             if not i or i["state"] != "waiting":
                 self._let_go(key)
-            elif why := self.board.risky_doc(i):
+            elif i["kind"] != "permission" and (why := self.board.risky_doc(i)):
                 self._let_go(key, why)
 
     def too_long(self, hold):
@@ -620,7 +627,7 @@ class App:
                 self._save()
 
     def _send(self, item, hold, given):
-        body, said = answer.to_hook(hold, given)
+        body, said = (answer.to_permit(given), given) if item["kind"] == "permission" else answer.to_hook(hold, given)
         del self.held[item["key"]]
         self.board._set(item, answer_state="sent", sent_digest=digest(said), sent_at=self.clock(), sent_by=hold)
         self._save()

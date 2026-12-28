@@ -2,7 +2,8 @@
   "hooks": {
     "PermissionRequest": [
       {"hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},
-      {"matcher": "AskUserQuestion", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/ask", "timeout": 3600, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+      {"matcher": "AskUserQuestion", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/ask", "timeout": 3600, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},
+      {"matcher": "Bash", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/ask", "timeout": 3600, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
     ],
     "PostToolUse": [
       {"matcher": "AskUserQuestion|ExitPlanMode|Write|Edit", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},

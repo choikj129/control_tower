@@ -3,6 +3,8 @@ import json
 import re
 from pathlib import PureWindowsPath
 
+from . import command
+
 HIDDEN = "(가림)"
 # 따옴표가 닫히지 않았으면 끝까지 가린다. 덜 가리는 것보다 더 가리는 쪽이 낫다
 _VALUE = r"""(?:\\?"[^"]*(?:"|\Z)|\\?'[^']*(?:'|\Z)|[^\s"',;&]+)"""
@@ -109,6 +111,8 @@ def permission_title(tool, data):
     data = data if isinstance(data, dict) else {}
     if tool in ("Bash", "PowerShell"):
         cmd = str(data.get("command") or "")
+        if found := command.purposes(tool, data):
+            return command.title(found)
         if _PUSH.search(cmd):
             return "원격 저장소에 올려도 될까요?"
         if _DELETE.search(cmd):

@@ -64,8 +64,8 @@ class Board:
             self.sessions[s["id"]] = {**self._blank(s["id"]), **s}
         for i in items:
             self.items[i["key"]] = i
-            if i["state"] == "waiting" and i["kind"] == "question":
-                self._set(i, answer_in="app", answer_why=WHY_RESTART)
+            if i["state"] == "waiting" and (i["kind"] == "question" or i["kind"] == "permission" and i["answer_in"] == "web"):
+                self.only_app(i, WHY_RESTART)
                 if i.get("answer_state") == "sent":
                     self._set(i, answer_state="failed")
             if i["state"] == "waiting" and now - i["since"] > 3600 and not i.get("notified_at"):
@@ -78,6 +78,12 @@ class Board:
         return {"id": sid, "name": "", "cwd": "", "project": "", "state": "unknown", "last_prompt": "", "step": "",
                 "transcript_path": "", "turn_started_at": None, "moved_at": None, "checked_at": None,
                 "asked_at": None, "did": "", "did_at": None, "task": "", "ran_at": None}
+
+    def only_app(self, item, why):
+        """기다리던 연결이 끝났다. 이제 앱에서만 답한다."""
+        self._set(item, answer_in="app", answer_why=why)
+        if item["kind"] == "permission":
+            self._set(item, questions=[])        # 허용·거부는 웹에서 답할 수 있을 때만 보인다
 
     def _touch(self, s):
         self.dirty_sessions.add(s["id"])
@@ -106,6 +112,10 @@ class Board:
     def _gone(self, item, now, why, answered=""):
         if item["state"] == "gone":
             return
+        if item["kind"] == "permission" and item.get("answer_state") == "sent":
+            got = why in ("status", "turn_ended")        # 권한은 답을 돌려받지 못한다. 기다림이 풀린 것으로 안다
+            self._set(item, answer_state="received" if got else "failed")
+            answered = "web" if got else answered
         self._set(item, state="gone", gone_at=now, gone_why=why, answered_in=answered or item.get("answered_in", ""),
                   merged_into="")
         for d in self.items.values():
@@ -209,6 +219,10 @@ class Board:
         for i in self._of(s["id"], "unknown"):
             self._gone(i, now, "known")
         s["wait_unknown"] = None
+        return self.request_item(s, tool, data, now)
+
+    def request_item(self, s, tool, data, now):
+        """두 훅(기록, 답 기다림)이 모두 부르므로 이미 있으면 그것을 돌려준다."""
         return self.ask_item(s, data, now) if tool == "AskUserQuestion" else self._permission(s, tool, data, now)
 
     def _permission(self, s, tool, data, now):
@@ -418,7 +432,7 @@ class Board:
         for i in self._of(sid, "permission", "question", "unknown"):
             # 요청 직후에는 상태가 늦게 바뀐다. 기다리는 것을 본 적이 있거나 5초가 지났을 때만 풀린 것으로 본다
             if i.get("seen_waiting") or i["kind"] == "unknown" or asked_at - i["since"] > 5:
-                if i["answer_state"] == "sent" and now - i.get("sent_at", 0) <= 10:
+                if i["answer_state"] == "sent" and (asked_at <= i.get("sent_at", 0) if i["kind"] == "permission" else now - i.get("sent_at", 0) <= 10):
                     continue                     # 곧 올 PostToolUse로 받았는지 확인한다
                 self._gone(i, now, "status", "" if i["answer_state"] else "app")
         if status == "busy":

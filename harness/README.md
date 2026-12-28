@@ -8,11 +8,12 @@
 
 | 이 폴더의 파일 | 들어갈 곳 | 하는 일 | 없으면 | 넣는 방법 |
 |---|---|---|---|---|
-| [hooks.json](hooks.json) | `~/.claude/settings.json`의 `hooks` | 세션에서 생긴 일을 관제탑에 알리고 웹의 답을 세션에 돌려준다(11칸) | 무엇을 묻는지 모르고, 선택 질문에 웹에서 답할 수 없다 | `install` |
+| [hooks.json](hooks.json) | `~/.claude/settings.json`의 `hooks` | 세션에서 생긴 일을 관제탑에 알리고 웹의 답을 세션에 돌려준다(12칸) | 무엇을 묻는지 모르고, 선택 질문에 웹에서 답할 수 없다 | `install` |
 | [claude-md/ask-rule.md](claude-md/ask-rule.md) | `~/.claude/CLAUDE.md` | 결정이 필요하면 글로 끝내지 않고 선택 질문 창으로 묻게 한다 | 질문이 글로만 남아 목록에 나오지 않을 수 있다 | `install` |
 | [skills/kickoff/SKILL.md](skills/kickoff/SKILL.md) | `~/.claude/skills/kickoff/SKILL.md` | `/kickoff <할 일>`: 일을 시작하기 전에 빠진 것만 묻는다 | 관제탑은 그대로 움직인다 | `install` |
 | [decision.md](decision.md) | `~/.claude/decision.md` | 결정 문서(`docs/decision.md`)의 양식. 관제탑이 읽을 수 있는 모양이다 | 결정 문서의 질문이 목록에 나오지 않는다. 선택 질문은 그대로 나온다 | 직접(선택) |
 | [claude-md/decision-rule.md](claude-md/decision-rule.md) | `~/.claude/CLAUDE.md` | 위 양식으로 결정 문서를 쓰게 한다 | 위와 같다 | 직접(선택) |
+| [claude-md/push-rule.md](claude-md/push-rule.md) | `~/.claude/CLAUDE.md` | push·PR·병합 명령을 따로 실행하게 한다 | 다른 일과 섞인 명령은 웹에서 허용할 수 없고 앱에서 답한다 | 직접(선택) |
 
 `install`은 저장소 폴더에서 실행하는 `python -m tower install`이다. 이미 있는 설정은 바꾸지 않고 더하기만 한다. 원본은 `~/.claude/backups/control-tower/`에 복사한다.
 
@@ -26,12 +27,16 @@
    ```
 2. [claude-md/decision-rule.md](claude-md/decision-rule.md)의 글을 `~/.claude/CLAUDE.md`에 붙여 넣는다. 파일이 없으면 만든다. 비슷한 규칙이 이미 있으면 하나만 남긴다.
 
+## push·PR·병합을 웹에서 허용하기 (선택)
+
+웹에서 허용하거나 거부할 수 있는 것은 push·PR 만들기·병합만 하는 명령이다. [claude-md/push-rule.md](claude-md/push-rule.md)의 한 줄을 `~/.claude/CLAUDE.md`에 붙여 넣으면 세션이 이 명령을 따로 실행해 웹에서 답할 수 있는 경우가 늘어난다. 강제 push는 앱에서만 답한다.
+
 ## 내게 맞게 고치기
 
 | 고칠 것 | 방법 |
 |---|---|
 | 질문 창 규칙, `kickoff` 스킬 | ① `python -m tower uninstall` ② 이 폴더의 파일 고치기 ③ `python -m tower install` |
-| 결정 문서 규칙과 등급 기준 | `~/.claude/`에 넣은 것을 바로 고친다. `install`과 `uninstall`은 이것을 건드리지 않는다 |
+| 결정 문서 규칙과 등급 기준, push 규칙 | `~/.claude/`에 넣은 것을 바로 고친다. `install`과 `uninstall`은 이것을 건드리지 않는다 |
 | 훅 | `kickoff`와 같은 순서. 아래 "바꾸면 안 되는 것"을 지킨다 |
 
 - **지우고 나서 고친다.** 관제탑은 더한 글을 원본과 견줘 알아본다. 먼저 고치면 옛 규칙이 남은 채 새 규칙이 또 들어가고, 스킬은 바뀌지 않는다.
@@ -56,7 +61,7 @@
 ## 확인하고 되돌리기
 
 - **확인:** 앱에서 새 세션을 열고 `선택 질문 창으로 점심 메뉴를 물어봐`라고 시킨다. 관제탑의 "기다리는 일"에 그 질문이 나오면 된다.
-- **되돌리기:** `python -m tower uninstall`은 훅, 질문 창 규칙, `kickoff` 스킬만 지운다. 결정 문서 규칙과 `~/.claude/decision.md`는 직접 지운다.
+- **되돌리기:** `python -m tower uninstall`은 훅, 질문 창 규칙, `kickoff` 스킬만 지운다. 결정 문서 규칙, push 규칙, `~/.claude/decision.md`는 직접 지운다.
 - 급하면 관제탑을 끄기만 해도 된다. 세션은 평소처럼 움직인다.
 
 ## 참고
