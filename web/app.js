@@ -175,12 +175,13 @@ function row(x) {
       h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, x.title || x.project), h("small", null, !isRoutine(x) && x.jobs.length > 1 && `세션 ${x.jobs.length}개`), h("time", { "data-ago": x.moved })),
         h("span", { class: "pv two" }, x.jobs[0].text))));
   }
-  const work = isWork(x), side = work ? (x.others ? `외 ${x.others}개` : "") : isClosed(x) ? "" : SHORT[x.kind];
+  const work = isWork(x), side = work || isClosed(x) ? "" : SHORT[x.kind];
   const time = work ? (dim(x) ? h("time", null, "모름") : h("time", { "data-ago": x.moved })) : h("time", { "data-wait": x.since, "data-late": !isClosed(x) });
   const line = work ? (dim(x) ? x.said : doing(x)) : x.title;
+  const who = work ? x.session || x.said || "이름 없는 세션" : sessionName(x);      // 같은 프로젝트의 세션을 구분한다(W51)
   return h("li", null, button("pick", x.key, { ...base, class: `row ${tint(x.project)} ${dim(x) && !off() ? "faint" : ""}` }, face(x, 48),
     h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, x.project), h("small", null, side), !work && x.urgent && h("em", null, "급함"), time),
-      h("span", { class: "pv" }, line))), work && x.kids.length > 0 && kids(x));
+      h("span", { class: "who" }, who), h("span", { class: "pv" }, line))), work && x.kids.length > 0 && kids(x));
 }
 /** 이 세션이 띄운 Claude 실행(W49). 눌러서 볼 것이 없어 글로만 보인다. */
 const kids = x => h("ul", { class: "kids", "aria-label": `${x.project}의 하위 실행` }, x.kids.map(k => h("li", null,
