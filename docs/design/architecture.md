@@ -1,7 +1,7 @@
 # 1단계 설계: 구조와 연결
 
 상태: 승인(2026-12-23, Q8·Q10·Q14). 화면 디자인 확정(Q12·Q15). 범위는 보기와 알림(W5~W13), 웹에서 답하기(W15, W16, W18~W20), 프로젝트 로고(W29), 지시를 돕는 스킬(W24~W27), 선택 질문 창 규칙(W28)이다.
-함께 보는 문서: [자료와 규칙](data-and-rules.md), [화면](screen.md), [웹에서 답하기](web-answer.md), [전역 설정에 더할 것](global-settings.md), [지시를 돕는 스킬](kickoff-skill.md), [요구사항 연결표](traceability.md).
+함께 보는 문서: [자료와 규칙](data-and-rules.md), [화면](screen.md), [웹에서 답하기](web-answer.md), [전역 설정에 더할 것](global-settings.md), [지시를 돕는 스킬](kickoff-skill.md), [CPU·메모리 관제](resource-watch.md), [요구사항 연결표](traceability.md).
 
 ## 1. 한눈에
 ```text
@@ -20,6 +20,8 @@
 | 답 전하기 | `tower/answer.py` | 선택 질문의 훅에 답 주기, 결정 문서의 답 줄 쓰기, 앱에서만 승인할 일 가려내기([웹에서 답하기](web-answer.md)) |
 | 최근 작업 | `tower/recent.py` | 세션마다 마지막에 한 일을 프로젝트로 묶기. 켤 때 한 번 대화 기록을 읽어 꺼져 있던 동안을 채움(W21) |
 | 알림 | `tower/notify.py` | ntfy로 보내기 |
+| 사용량 재기 | `tower/usage.py` | Windows에서 프로세스의 CPU·메모리와 세션 번호 읽기. Windows를 직접 부르는 곳은 여기뿐이다([CPU·메모리 관제](resource-watch.md)) |
+| 과부하 규칙 | `tower/load.py` | 세션으로 묶기, 과부하의 시작·끝·원인, 세션에 보낼 글. 잰 값을 받아 결과만 돌려준다 |
 | 화면 | `web/index.html`, `web/app.js`, `web/style.css`, `web/icon.svg` | 보여 주기. 모양은 [화면](screen.md)과 견본을 따른다 |
 
 - Python 3.11 표준 라이브러리만 쓴다. 프로그램 하나이고 관리자 권한이 필요 없다(WN9).
@@ -36,7 +38,8 @@
 | `PostToolUse` | `AskUserQuestion`, `ExitPlanMode` | 앱에서 답함 | 있음 |
 | `PostToolUse` | `Write`, `Edit` | 어느 세션이 결정 문서를 고쳤나. 경로만 남기고 내용은 버린다 | 있음 |
 | `PostToolUse` | `mcp__ccd_turn__wrap_up`, `mcp__ccd_turn__update_plan` | 멈추고 남긴 질문, 지금 하는 일 | **없음. 보조** |
-| `UserPromptSubmit` | - | 새 지시. 기다리는 일을 지움 | 있음 |
+| `PostToolUse`, `PostToolUseFailure`(과부하를 알림) | `Bash`, `PowerShell` | 없음. 과부하의 원인인 세션에만 짧은 글을 돌려준다 | 있음 |
+| `UserPromptSubmit` | - | 새 지시. 기다리는 일을 지움. 전할 과부하 글이 있으면 함께 준다 | 있음 |
 | `Stop`, `StopFailure` | - | 차례가 끝남, 실패로 멈춤 | 있음 |
 | `Interrupt` | - | 사용자가 멈추거나 거부함 | 있음 |
 | `SessionEnd` | - | 세션이 닫힘 | 있음 |
@@ -45,7 +48,7 @@
 - **선택 질문은 `PermissionRequest`로 받는다.** 연결 실험에서 앱의 창과 함께 도는 것이 확인됐다. 웹의 답을 돌려줄 때도 같은 이벤트를 쓴다.
 - **`SessionStart`는 쓰지 않는다.** `http`를 쓸 수 없어 세션마다 프로그램을 띄워야 한다. 세션 목록과 처음 폴더는 `claude agents --json`에서 얻는다.
 - **모든 도구에 거는 훅은 두지 않는다.** 권한을 허락한 것은 상태 맞추기로 안다.
-- `timeout`은 2초다. 답을 기다리는 훅만 3600초이고, 데스크톱 앱 세션이 아니면 바로 빈 응답을 준다([웹에서 답하기](web-answer.md) 2절). `onFailure`는 어디에도 넣지 않는다. 넣으면 도구가 고장 났을 때 세션이 막힐 수 있다.
+- `timeout`은 2초다. 과부하를 알리는 훅은 명령마다 불려 1초다. 답을 기다리는 훅만 3600초이고, 데스크톱 앱 세션이 아니면 바로 빈 응답을 준다([웹에서 답하기](web-answer.md) 2절). `onFailure`는 어디에도 넣지 않는다. 넣으면 도구가 고장 났을 때 세션이 막힐 수 있다.
 - 답을 기다리는 훅을 빼고, 서버는 훅을 받자마자 줄에 넣고 빈 200 응답을 준다. 저장이나 계산을 기다리게 하지 않는다. 빈 응답은 "판단하지 않음"이므로 승인으로 읽히지 않는다(WN1).
 
 근거: [외부링크] [Hooks](https://code.claude.com/docs/en/hooks) "HTTP hook fields", "HTTP response handling". [연결 실험](../research/connection-test.md).
@@ -74,7 +77,7 @@
 | 접속 토큰(WN3) | 처음 켤 때 무작위 값 두 개를 `data/`에 만든다. 하나는 화면용, 하나는 훅용이다. 화면은 토큰이 든 주소로 한 번 열면 쿠키(`HttpOnly`, `SameSite=Strict`)로 바꾸고 주소에서 지운다 |
 | 다른 웹 페이지 막기(WN3) | 바꾸는 요청은 `Origin`이 이 서버일 때만 받는다. 훅 요청에 `Origin`이 있으면 막는다 |
 | 세션의 글이 코드로 돌지 않게(WN3) | 화면은 `textContent`로만 넣는다. `Content-Security-Policy: default-src 'self'` |
-| 밖으로 보내지 않기(WN4) | 밖으로 나가는 요청은 `tower/notify.py` 한 곳뿐이고 프로젝트 이름, 종류, 질문의 제목만 글로 만든다 |
+| 밖으로 보내지 않기(WN4) | 밖으로 나가는 요청은 `tower/notify.py` 한 곳뿐이고 프로젝트 이름, 종류, 질문의 제목만 글로 만든다. 과부하는 제목 대신 사용량 숫자다 |
 | 비밀값(WN5) | 저장하기 전에, 글을 자르기 전에 가린다: `sk-`, `sk_live_`, `ghp_`, `github_pat_`, `glpat-`, `xoxb-`, `AKIA`, `AIza`, `eyJ`(JWT), `-----BEGIN`, `Bearer `, `Authorization: Basic`, 주소 안의 비밀번호, `password`·`token`·`secret`·`api_key`·`비밀번호` 뒤의 값(따옴표 안은 통째로) |
 | 로고 이미지(WN3, WN4) | 이 PC의 `data/logos/`에만 둔다. 받는 형식, 크기, 이름은 [자료와 규칙](data-and-rules.md) 10절을 따른다 |
 | 기록(WN5) | 30일 지난 항목과 사건을 하루 한 번 지운다. 훅 원문은 저장하지 않고 쓰는 칸만 남긴다 |
@@ -88,6 +91,7 @@
 | 서버가 멈춤(연결은 되고 답이 없음) | 훅마다 최대 2초 늦고 이어짐. 권한 창과 질문 창은 훅과 나란히 떠서 늦지 않는다 | 위와 같음 |
 | 답을 기다리는 동안 서버가 꺼지거나 멈춤 | 앱의 창이 그대로 있어 앱에서 답하면 이어진다. 시험에서 확인했다([연결 실험](../research/connection-test.md) 7번) | 다시 켜면 그 질문은 "앱에서 답하기"로 바뀜 |
 | 결정 문서에 쓰지 못함 | 영향 없음 | "문서에 저장하지 못했어요"와 이유. 답한 글은 화면에 남김 |
+| 사용량을 읽지 못함 | 영향 없음 | 3번 이어지면 "사용량 모름"과 이유. 과부하로 알리지 않는다 |
 | 규칙 처리 오류 | 영향 없음. 이미 빈 응답을 줬다 | 그 사건을 건너뛰고 "처리하지 못한 신호 1건"을 보인다 |
 | 앱을 껐다 켬 | 앱이 스스로 이어 가고 같은 질문을 다시 물음(규칙 시험에서 확인) | 남은 질문을 "닫힌 세션에 남은 질문"으로 옮기고, 새 질문이 오면 그것으로 바꿈 |
 | 서버를 다시 켬 | 영향 없음 | 저장된 항목을 상태 읽기와 견준다. 이미 풀린 것은 지우고, 기다리는데 항목이 없으면 "모름"으로 만든다 |

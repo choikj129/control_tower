@@ -142,8 +142,10 @@ class Handler(BaseHTTPRequestHandler):
             if raw is None:
                 return self.refuse(413, "너무 큼")
             if self.path == "/hook":
-                self.reply(200)                  # 저장이나 계산을 기다리게 하지 않는다
+                self.tell(raw, ("UserPromptSubmit",))                         # 저장이나 계산을 기다리게 하지 않는다
                 return self.app.put(raw)
+            if self.path == "/hook/load":
+                return self.tell(raw, ("PostToolUse", "PostToolUseFailure"))
             if self.path == "/hook/ask":
                 return self.ask(raw)
             return self.refuse(404, "없는 주소")
@@ -172,6 +174,16 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.refuse(400, "읽을 수 없는 답")
         self.refuse(404, "없는 주소")
+
+    def tell(self, raw, events):
+        """훅에 답한다. 이 세션에 전할 과부하 글이 있을 때만 싣고, 보통은 빈 답이다(resource-watch.md 5절)."""
+        event, text, told = self.app.load_note(raw, events)
+        try:
+            self.reply(200, {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}} if text else b"")
+            told(True)
+        except OSError:
+            self.close_connection = True
+            told(False)
 
     def ask(self, raw):
         """선택 질문의 답을 기다리는 훅. 웹에서 답하거나 놓아줄 때까지 연결을 붙잡는다(web-answer.md 2절)."""

@@ -57,14 +57,14 @@ function h(tag, attrs, ...kids) {
 const button = (act, id, attrs, ...kids) => h("button", { type: "button", "data-act": act, "data-id": id, ...attrs }, ...kids);
 
 // --- 가진 것 -----------------------------------------------------------------
-let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, recent: [], routines: [], unsure: false, ready: false };
+let S = { now: 0, items: [], closed: [], works: [], later: [], alerts: [], logos: {}, gone: {}, recent: [], routines: [], load: null, unsure: false, ready: false };
 let readAt = 0, readClock = null, fails = 0, denied = false;
 let tab = "wait", sel = null, hold = null, blank = false, picker = false, enter = false, composing = false, sending = false;
 const answers = new Map(), opened = new Set();
 /** 새로고침해도 보던 탭과 고른 줄을 그대로 둔다. 브라우저 탭을 닫으면 잊는다. */
 try {
   const was = JSON.parse(sessionStorage.getItem("place"));
-  if (was && ["wait", "recent", "routine"].includes(was.tab)) ({ tab, sel, blank } = was);
+  if (was && ["wait", "recent", "routine", "pc"].includes(was.tab)) ({ tab, sel, blank } = was);
 } catch { /* 처음부터 시작한다 */ }
 function keepPlace() {
   try { sessionStorage.setItem("place", JSON.stringify({ tab, sel, blank })); } catch { /* 이번에만 쓴다 */ }
@@ -76,15 +76,15 @@ const now = () => S.now + (performance.now() - readAt) / 1000;
 const waiting = () => S.items.filter(x => !hold || x.key !== hold.key);
 const rooms = () => [...(hold ? [hold] : []), ...S.items, ...S.works, ...S.closed, ...S.later];
 const done = () => tab === "recent" ? S.recent : tab === "routine" ? S.routines : null;     // 답을 기다리지 않는 두 탭
-const chosen = () => done() ? done().find(x => x.key === sel) || null
+const chosen = () => tab === "pc" ? loadRoom() || (slim() ? null : loadRooms()[0] || null) : done() ? done().find(x => x.key === sel) || null
   : rooms().find(x => x.key === sel) || (slim() || blank ? null : waiting()[0] || null);
-const unpicked = () => !chosen() && (done() || (blank ? waiting() : [])).length > 0;       // 탭을 옮긴 뒤 아직 고르지 않음
+const unpicked = () => tab !== "pc" && !chosen() && (done() || (blank ? waiting() : [])).length > 0;       // 탭을 옮긴 뒤 아직 고르지 않음
 let talk = null, keep = "";                         // 펼친 대화 {room, sid, until, more, open, items, state}. keep은 그린 뒤 스크롤을 맞출 곳
 const talkJob = x => x.jobs.findIndex(j => j.sid === talk.sid);
 const talking = x => !!x && talk?.room === x.key && (!x.jobs || talkJob(x) >= 0);
-const isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRoutine = x => x.key.startsWith("routine:"), isRecent = x => x.key.startsWith("recent:") || isRoutine(x);
-const unsure = x => !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
-const dim = x => isGroup(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
+const isLoad = x => x.key.startsWith("load:"), isWork = x => x.key.startsWith("work:"), isGroup = x => x.key.startsWith("later:"), isClosed = x => x.state === "closed", isRoutine = x => x.key.startsWith("routine:"), isRecent = x => x.key.startsWith("recent:") || isRoutine(x);
+const unsure = x => !isLoad(x) && !isRecent(x) && !isGroup(x) && !isWork(x) && (off() || S.unsure) && x.kind !== "decision" && x.kind !== "unknown" && !isClosed(x) && x !== hold;
+const dim = x => isGroup(x) || isLoad(x) ? false : isWork(x) ? off() || S.unsure : unsure(x) || x.kind === "unknown";
 const look = p => S.logos[p] || { s: 0, c: 0, img: "" };
 const tint = p => look(p).tint ? "im " + tinted(look(p).tint) : "c" + look(p).c;
 const kindName = x => isClosed(x) ? "닫힌 세션에 남은 질문" : x.name;
@@ -182,6 +182,7 @@ function row(x) {
       h("span", { class: "pv" }, line))));
 }
 function heading() {
+  if (tab === "pc") return loadHeading();
   if (tab === "recent") return S.recent.length ? `최근 7일에 프로젝트 ${S.recent.length}개에서 일했어요` : "최근 7일에 한 작업이 없어요";
   if (tab === "routine") return S.routines.length ? `최근 7일에 예약 작업 ${S.routines.length}개가 돌았어요` : "최근 7일에 돈 예약 작업이 없어요";
   const n = waiting().length;
@@ -191,13 +192,13 @@ function heading() {
 function list() {
   const later = [...S.closed, ...S.later];
   return h("nav", { class: "list", "aria-label": "대화 목록" },
-    h("div", { class: "top" }, h("span", { class: "pf s34 ct" }, h("i", null, logo(TOWER))), h("b", null, "관제탑")),
+    h("div", { class: "top" }, h("span", { class: "pf s34 ct" }, h("i", null, logo(TOWER))), h("b", null, "관제탑"), loadChip()),
     h("div", { class: "tabs", role: "group", "aria-label": "목록 고르기" },
-      button("tab", "wait", { "aria-pressed": String(!done()) }, "기다리는 일", waiting().length > 0 && h("span", { class: "n" }, String(waiting().length))),
+      button("tab", "wait", { "aria-pressed": String(tab === "wait") }, "기다리는 일", waiting().length > 0 && h("span", { class: "n" }, String(waiting().length))),
       button("tab", "recent", { "aria-pressed": String(tab === "recent") }, "최근 작업"),
       button("tab", "routine", { "aria-pressed": String(tab === "routine") }, "예약 작업")),
     h("h1", null, heading()),
-    done() ? h("ul", null, done().map(row)) : waitList(later));
+    tab === "pc" ? loadList() : done() ? h("ul", null, done().map(row)) : waitList(later));
 }
 function waitList(later) {
   return [waiting().length > 0 && h("ul", null, waiting().map(row)),
@@ -403,6 +404,7 @@ function body(x) {
   return out;
 }
 function chat(x) {
+  if (tab === "pc") return loadChat(x);
   if (unpicked()) return h("section", { class: "chat empty" });
   if (!x && done()) return h("section", { class: "chat empty" }, h("p", { class: "big" }, "아직 보여 줄 작업이 없어요"), h("p", null, tab === "routine" ? "앱의 예약 작업이 돌면 여기에 나와요." : "앱에서 지시한 일이 끝나면 여기에 나와요."));
   if (!x && !off() && !(S.ready && S.sure)) {
@@ -419,12 +421,121 @@ function chat(x) {
     h("div", { class: "log" }, h("div", { class: "in" }, body(x))), inTalk(x) ? talkBar(talkJob(x)) : !isWork(x) && !isRecent(x) && bar(x));
 }
 
+// --- PC 사용량 (docs/design/resource-watch.md 8절) -----------------------------------
+const LESS = "이 세션이 시작한 프로그램이 PC를 많이 쓰고 있어. 새 작업을 더 시작하지 말고, 남은 일은 동시에 도는 수를 줄여서 이어 가 줘.";
+const pct = n => `${Math.round(n)}%`;
+const size = n => n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(1)}GB` : `${Math.round(n / 2 ** 20)}MB`;
+const measured = () => !off() && S.load?.state === "ok";
+const loadRooms = () => measured() ? [{ key: "load:pc" }, ...S.load.rows] : [];
+/** 보던 세션이 목록에서 빠져도 방을 바꾸지 않고 마지막에 본 것을 보인다. */
+let lastRoom = null;
+function loadRoom() {
+  const x = loadRooms().find(r => r.key === sel);
+  if (x) return lastRoom = x;
+  return measured() && lastRoom?.key === sel ? { ...lastRoom, gone: true, hot: [], note: "" } : null;
+}
+const hotKind = kind => measured() && S.load.hot.some(o => o.kind === kind);
+/** 화면에 보이는 만큼만 견준다. 숫자가 그대로면 다시 그리지 않는다. */
+const loadSign = () => JSON.stringify(tab === "pc" ? S.load : S.load && [S.load.state, S.load.hot.length],
+  (k, v) => k === "at" ? undefined : typeof v !== "number" ? v : v > 1e6 ? size(v) : Math.round(v));
+function meter(n, { hot, line } = {}) {
+  const fill = h("i"), box = h("span", { class: "mt" + (hot ? " hot" : ""), "aria-hidden": "true" }, fill);
+  fill.style.width = Math.min(100, Math.max(0, n)) + "%";
+  if (line) {
+    const mark = h("u");
+    mark.style.left = line + "%";
+    box.append(mark);
+  }
+  return box;
+}
+function loadChip() {
+  if (!S.load) return null;
+  const hot = measured() && S.load.hot.length > 0;
+  return button("load", "load:pc", { class: "pc" + (hot ? " hot" : ""), "aria-pressed": String(tab === "pc"), title: "PC 사용량 보기" }, chipWords());
+}
+function chipWords() {
+  return h("span", { class: "in2" }, measured()
+    ? [h("span", null, "CPU ", h("b", null, pct(S.load.cpu))), h("span", null, "메모리 ", h("b", null, pct(S.load.memory)))]
+    : S.load.state === "wait" && !off() ? "사용량 재는 중" : "사용량 모름");
+}
+function loadHeading() {
+  if (!measured()) return !off() && S.load?.state === "wait" ? "PC 사용량을 재고 있어요" : "PC 사용량을 재지 못하고 있어요";
+  const [o, more] = S.load.hot;
+  return !o ? "PC에 여유가 있어요" : more ? "CPU와 메모리를 가득 쓰고 있어요" : `${o.name}를 ${span(now() - o.began)}째 가득 쓰고 있어요`;
+}
+const loadName = x => x.project || "닫힌 세션";
+function loadRow(x) {
+  const pc = x.key === "load:pc", hot = pc ? S.load.hot.map(o => o.kind) : x.hot, only = hot.length === 1 && hot[0] === "memory";
+  const share = pc ? S.load.memory : x.memory / S.load.total * 100;
+  const n = pc ? S.load.cpu : x.cpu;
+  return h("li", null, button("pick", x.key, { class: `row ${pc ? "ct" : tint(x.project)}`, "aria-pressed": String(x.key === chosen()?.key) },
+    pc ? h("span", { class: "pf s48 ct", "aria-hidden": "true" }, h("i", null, logo(TOWER))) : face(x, 48),
+    h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, pc ? "PC 전체" : loadName(x)), h("span", { class: "use" + (hot.length ? " hot" : "") }, only ? `메모리 ${pct(share)}` : `CPU ${pct(n)}`)),
+      !pc && x.session && h("span", { class: "pv" }, x.session),
+      h("span", { class: "pv" }, pc ? (only ? `CPU ${pct(n)}` : `메모리 ${pct(share)}`) : `${x.programs.slice(0, 2).map(p => `${p[0]} ${p[1]}개`).join(", ")}, 메모리 ${size(x.memory)}`),
+      meter(only ? share : n))));
+}
+const loadPlain = (name, cpu, memory, note) => h("li", { class: "row flat" }, h("span", { class: "t" }, h("span", { class: "l1" }, h("b", null, name), h("span", { class: "use" }, `CPU ${pct(cpu)}`)),
+  h("span", { class: "pv two" }, `메모리 ${size(memory)}${note ? ". " + note : ""}`)));
+function loadList() {
+  if (!measured()) return slim() && h("div", { class: "why" }, loadWhy(), loadPast());
+  const { rows, rest, defender, other } = S.load;
+  return [S.load.lost && h("p", { class: "why" }, "어느 세션인지 확인하지 못하고 있어요. 마지막으로 읽은 목록으로 묶었어요."), h("ul", null, loadRow({ key: "load:pc" })), rows.length > 0 && [h("h2", null, "많이 쓰는 세션"), h("ul", null, rows.map(loadRow))], h("h2", null, "그 밖"),
+    h("ul", null, rest[0] > 0 && loadPlain(`나머지 세션 ${rest[0]}개`, rest[1], rest[2]),
+      loadPlain("Microsoft Defender", defender[0], defender[1], defender[2] && `${defender[2]}의 패키지 설치 때문일 수 있어요`), loadPlain("세션을 모르는 프로그램", other[0], other[1]))];
+}
+const card = (name, value, bar, note) => h("div", { class: "card" }, h("p", null, name), h("p", { class: "num" }, value), bar, h("small", null, note));
+function loadPast() {
+  const past = S.load?.past || [];
+  if (!past.length) return pill("최근 7일에 과부하가 없었어요");
+  return [...Map.groupBy(past, r => dayName(r.began))].map(([day, rows]) => [pill(day), h("div", { class: "card hist" }, h("ul", null, rows.map(r => h("li", null,
+    h("b", null, `${r.kind === "cpu" ? "CPU" : "메모리"} 과부하, ${span(r.ended - r.began)} 동안`),
+    h("span", null, `${r.share ? `${loadName(r)}에서 최고 ${pct(r.share)}` : "가장 많이 쓴 세션을 알 수 없었어요"}. PC 전체는 최고 ${pct(r.peak)}${r.defender >= 10 ? `. 같은 때 Microsoft Defender ${pct(r.defender)}` : ""}`),
+    h("span", null, `${clock(new Date(r.began * 1000))}에 시작`)))))]);
+}
+function loadWhy() {
+  const wait = !off() && S.load?.state === "wait";
+  return [h("p", null, wait ? "몇 초 뒤에 나와요." : off() ? "관제탑이 꺼져 있어요." : `${S.load?.why || "이 PC에서는 사용량을 재지 않아요"}. 과부하 알림도 오지 않아요.`),
+      !wait && !off() && S.load?.at > 0 && h("p", null, `마지막으로 잰 때는 ${clock(new Date(S.load.at * 1000))}이에요.`)];
+}
+function loadChat(x) {
+  if (!x) {
+    const wait = !off() && S.load?.state === "wait";
+    return h("section", { class: "chat empty" }, h("p", { class: "big" }, wait ? "잠시만 기다려 주세요" : "지금 사용량은 몰라요"), loadWhy(), !wait && !off() && loadPast());
+  }
+  const back = slim() && button("back", "0", { class: "back", "aria-label": "목록으로" }, icon("back"));
+  const { limits, hot } = S.load;
+  if (x.key === "load:pc") {
+    const cause = hot.find(o => o.sid), secs = span(limits.seconds);
+    return h("section", { class: "chat ct" }, h("header", null, h("span", { class: "mark", "aria-hidden": "true" }, logo(TOWER)), back,
+      h("span", { class: `pf ct s${slim() ? 42 : 56}`, "aria-hidden": "true" }, h("i", null, logo(TOWER))),
+      h("div", null, h("h2", null, "PC 전체"), h("p", null, cause ? `${loadName(cause)}에서 가장 많이 쓰고 있어요` : hot.length ? "어느 세션 때문인지는 몰라요" : `최근 ${secs}의 평균이에요`))),
+    h("div", { class: "log" }, h("div", { class: "in" }, h("div", { class: "duo" },
+      card("CPU", pct(S.load.cpu), meter(S.load.cpu, { hot: hotKind("cpu"), line: limits.cpu }), `${limits.cpu}%가 ${secs} 이어지면 알려요`),
+      card("메모리", pct(S.load.memory), meter(S.load.memory, { hot: hotKind("memory"), line: limits.memory }), `${limits.memory}%가 ${secs} 이어지면 알려요`)), loadPast())));
+  }
+  const mine = hot.filter(o => o.sid === x.sid);
+  return h("section", { class: `chat ${tint(x.project)}` }, h("header", null, !look(x.project).img && h("span", { class: "mark", "aria-hidden": "true" }, logo(look(x.project).s)), back, face(x, slim() ? 42 : 56),
+    h("div", null, h("h2", null, loadName(x)), h("p", null, `${x.session || "이름 없는 세션"}${x.gone ? ", 지금은 많이 쓰지 않아요. 마지막에 본 값이에요" : x.resting ? ", 쉬는 중이지만 프로그램이 돌고 있어요" : ""}`))),
+  h("div", { class: "log" }, h("div", { class: "in" },
+    mine.map(o => h("p", { class: "pill late" }, h("b", null, span(now() - o.began) + "째"), ` ${o.name}를 가장 많이 쓰고 있어요`)),
+    h("div", { class: "duo" }, card("CPU", pct(x.cpu), meter(x.cpu), "PC 전체를 100%로 본 값"), card("메모리", size(x.memory), meter(x.memory / S.load.total * 100), `PC 메모리 ${Math.round(S.load.total / 2 ** 30)}GB 가운데`)),
+    h("div", { class: "card" }, h("h3", null, "돌고 있는 프로그램"), h("table", { class: "tbl" }, h("thead", null, h("tr", null, ["이름", "개수", "CPU", "메모리"].map(t => h("th", { scope: "col" }, t)))),
+      h("tbody", null, x.programs.map(p => h("tr", null, h("th", { scope: "row" }, p[0]), h("td", null, `${p[1]}개`), h("td", null, pct(p[2])), h("td", null, size(p[3]))))))),
+    x.note && [h("div", { class: "msg me" }, h("div", { class: "b" }, h("p", { class: "mq" }, "관제탑이 세션에 보내는 글"), h("p", { class: "ma" }, x.note))),
+      h("p", { class: "stat" }, x.told ? "세션에 전했어요" : "아직 전하지 못했어요. 세션이 명령을 끝내거나 새 지시를 받을 때 전해요"), x.phone && h("p", { class: "stat" }, "휴대폰으로 알렸어요")])),
+  h("footer", null, h("div", { class: "bar form" }, h("span", null, "멈추거나 줄이는 것은 앱에서 해요"), button("lcopy", x.key, { class: "sub" }, "줄여 달라는 글 복사"),
+    button("go", x.key, { class: "go" }, x.link ? "앱에서 열기" : "이름과 폴더 복사"))));
+}
+
 // --- 그리기 --------------------------------------------------------------------
 function alerts() {
   const bars = !off() ? S.alerts.map(a => ["ask", ...a]) : [denied
     ? ["off", "이 주소로는 열 수 없어요.", "터미널에서 python -m tower open 을 실행해 주세요."]
     : ["off", "관제탑이 꺼져 있어요.", (readClock ? `${clock(readClock)}에 마지막으로 읽은 내용이에요. ` : "") + "앱의 세션은 그대로 움직이고 있으니 앱에서 확인해 주세요."]];
-  return h("div", { id: "alerts" }, bars.map(([i, title, text]) => h("div", { class: "alert", role: "status" }, icon(i), h("p", null, h("b", null, title), " ", text))));
+  const hot = tab !== "pc" && !off() && S.load?.hot || [];
+  return h("div", { id: "alerts" }, hot.map(o => h("div", { class: "alert", role: "status" }, icon("ask"), h("p", null, h("b", null, `${o.name} 사용량이 ${span(now() - o.began)}째 높아요.`), " ", o.sid ? `${o.project || "닫힌 세션"}에서 ${pct(o.share)}를 쓰고 있어요.` : "어느 세션 때문인지는 몰라요."),
+    button("load", o.sid ? "load:" + o.sid : "load:pc", { class: "see" }, "보기"))), bars.map(([i, title, text]) => h("div", { class: "alert", role: "status" }, icon(i), h("p", null, h("b", null, title), " ", text))));
 }
 function times() {
   const t = now();
@@ -459,7 +570,18 @@ function part(name, sign, make, place) {
   seen[name] = s;
   place(make());
 }
+/** 누르는 도중에 단추를 새로 만들면 누른 것이 사라진다. 뗄 때까지 미룬다. */
+let pressing = false, missed = false;
+function release() {
+  pressing = false;
+  if (missed) setTimeout(draw);                                   // 클릭을 먼저 처리한 뒤에 그린다
+  missed = false;
+}
+document.addEventListener("pointerdown", () => { pressing = true; });
+for (const up of ["pointerup", "pointercancel"]) document.addEventListener(up, release);
+addEventListener("blur", release);
 function draw() {
+  if (pressing) return void (missed = true);
   count();
   const c = chosen(), small = slim(), stage = $("#stage"), main = $("#main");
   stage.className = `live ${off() ? "off" : ""} ${small ? "slim" : ""}`;
@@ -467,13 +589,13 @@ function draw() {
   const own = at?.dataset?.own, mark = own !== undefined ? [at.selectionStart, at.selectionEnd] : null;
   const common = [tab, off(), denied, S.unsure, S.ready, S.sure, S.logos, small];
 
-  part("alerts", [common, S.alerts, readClock?.getTime() * off()], alerts, el => $("#alerts").replaceWith(el));
+  part("alerts", [common, S.alerts, S.load?.hot.map(o => [o.kind, o.sid, o.project, Math.round(o.share), span(now() - o.began)]), readClock?.getTime() * off()], alerts, el => $("#alerts").replaceWith(el));
   const showList = !small || !c, showChat = !small || !!c;
   if (!showList) { $(".list")?.remove(); delete seen.list; }
   if (!showChat) { $(".chat")?.remove(); delete seen.chat; }
   if (showList) {
     const plain = x => ({ ...x, moved: 0, questions: 0, background: 0 });
-    part("list", [common, heading(), c?.key, waiting().map(plain), S.works.map(x => [plain(x), Math.floor(x.moved / 60)]), S.closed.map(plain), S.later, done()], list, el => {
+    part("list", [common, loadSign(), heading(), c?.key, waiting().map(plain), S.works.map(x => [plain(x), Math.floor(x.moved / 60)]), S.closed.map(plain), S.later, done()], list, el => {
       const old = $(".list"), top = old?.scrollTop || 0;
       if (old) old.replaceWith(el); else main.prepend(el);
       el.scrollTop = top;
@@ -482,8 +604,8 @@ function draw() {
   if (showChat && !composing) {
     const a = c && answers.get(c.key);
     const mineNow = a && [a.st, a.msg, a.retry, a.q.map(q => [q.own, [...q.on]])];
-    const quiet = c && isWork(c) ? { ...c, moved: Math.floor(c.moved / 60) } : c;
-    part("chat", [common, talking(c) && [talk.sid, talk.more, talk.state, [...talk.open]], quiet, c === hold, c && opened.has(c.key), picker, sending, mineNow, unpicked(), !c && [...new Set(S.works.map(w => w.project))]], () => chat(c), el => {
+    const quiet = c && isLoad(c) ? c.key : c && isWork(c) ? { ...c, moved: Math.floor(c.moved / 60) } : c;
+    part("chat", [common, tab === "pc" && [loadSign(), heading()], c && talking(c) && [talk.sid, talk.more, talk.state, [...talk.open]], quiet, c === hold, c && opened.has(c.key), picker, sending, mineNow, unpicked(), !c && [...new Set(S.works.map(w => w.project))]], () => chat(c), el => {
       const old = $(".chat"), same = draw.key === c?.key, log = $(".log"), top = log?.scrollTop || 0, under = log ? log.scrollHeight - top : 0;
       const end = c && isRecent(c) && (!same || !log || log.scrollHeight - top - log.clientHeight < 40);      // 처음 열었거나 맨 아래를 보고 있었다
       if (enter) el.classList.add("enter");
@@ -493,6 +615,11 @@ function draw() {
       keep = "";
       draw.key = c?.key;
     });
+  }
+  const words = $(".pc .in2");
+  if (words) {
+    const now_ = chipWords();
+    if (now_.textContent !== words.textContent) words.replaceWith(now_);
   }
   enter = false;
   keepPlace();
@@ -519,7 +646,7 @@ function take(next) {
   if (hold) {
     const st = S.gone[hold.key];
     if (st) answer(hold).st = st;
-  } else if (c && !isRecent(c) && !isWork(c) && !isGroup(c) && !S.items.concat(S.closed).some(x => x.key === c.key)) {
+  } else if (c && !isLoad(c) && !isRecent(c) && !isWork(c) && !isGroup(c) && !S.items.concat(S.closed).some(x => x.key === c.key)) {
     if (touched(c) || status(c)) {
       hold = c;
       sel = c.key;
@@ -655,6 +782,13 @@ document.addEventListener("click", e => {
     if (sel) blank = false;
     return draw();
   }
+  if (act === "load") {
+    sel = id === "load:pc" && slim() ? null : id;
+    talk = hold = null;
+    picker = false;
+    tab = "pc";
+    return draw();
+  }
   if (act === "tab") {
     if (id === tab) return;
     talk = null;
@@ -703,6 +837,7 @@ document.addEventListener("click", e => {
   }
   if (act === "send") return send(c);
   if (act === "paste") return copy(pasteText(c), "문장을 복사했어요. 세션에 붙여 넣어 주세요");
+  if (act === "lcopy") return copy(LESS, `글을 복사했어요. 앱의 "${c.session}" 세션에 붙여 넣어 주세요.`);
   if (act === "logo" || act === "shut") {
     picker = act === "logo" && !picker;
     sel = c.key;

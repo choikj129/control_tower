@@ -32,7 +32,13 @@ def run():
     if running():                                # 자료를 둘이 함께 쓰지 않게 먼저 본다
         print("관제탑이 이미 켜져 있어요. 화면은 python -m tower open 으로 열어요.")
         return 0
-    app = App(DATA, transcripts=TRANSCRIPTS)
+    from . import usage
+    try:
+        reader = usage.Reader()
+    except (usage.Failed, OSError, AttributeError) as e:                   # 사용량을 못 재도 나머지는 켠다
+        logging.getLogger("tower").warning("사용량을 잴 수 없음: %s", type(e).__name__)
+        reader = None
+    app = App(DATA, transcripts=TRANSCRIPTS, usage=reader)
     try:
         server = Server(app)
     except OSError:

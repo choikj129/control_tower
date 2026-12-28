@@ -9,9 +9,11 @@ import time
 from pathlib import Path
 
 from . import answer, notify, recent, talk, watch
+from .load import EVERY, GAP, KINDS, Broken, Load
 from .rules import DAY, KIND_NAME, REST, WHY_DOC, WHY_KIND, WHY_LONG, WHY_RESTART, WHY_UNREAD, Board, digest, why_only
 from .store import Store
-from .text import clean
+from .text import clean, mask
+from .usage import Failed
 
 BASE = Path(__file__).resolve().parent.parent
 PORT = 8780
@@ -22,7 +24,7 @@ log = logging.getLogger("tower")
 
 class App:
     def __init__(self, data=BASE / "data", port=PORT, config=None, root="C:\\project", read_agents=watch.agents,
-                 read_entries=watch.entries, docs=None, clock=time.time, transcripts=None):
+                 read_entries=watch.entries, docs=None, clock=time.time, transcripts=None, usage=None):
         self.data, self.port, self.clock = Path(data), port, clock
         self.store = Store(self.data)
         self.config = load_config() if config is None else config
@@ -39,14 +41,22 @@ class App:
         self.docs_read = False
         self.notify_try = {"at": 0, "times": 0}
         self.notify_failed = self.save_failed = False
+        self.usage, self.load, self.load_lock = usage, Load(self.config), threading.RLock()     # usage가 없으면 재지 않는다
+        self.tell_lock = threading.Lock()        # 전한 표시만 지킨다. 훅이 재기나 저장을 기다리지 않게 따로 둔다
+        self.agent_fails = 0
+        self.agent_pids, self.load_fails, self.load_why, self.load_at = {}, 0, "", 0
+        self.load_order, self.load_sorted = [], 0
+        self.load_try = {"at": 0, "times": 0}
+        self.load_phone_failed = False
         self.threads = []
         sessions, items = self.store.load()
         self.board.restore(sessions, items, clock())
+        self._note_load(self.store.close_overloads)
         self._save()
 
     # --- 켜고 끄기 -----------------------------------------------------------------
     def start(self):
-        for f in (self._signals, self._agents, self._docs, self._phone):
+        for f in (self._signals, self._agents, self._docs, self._phone, *([self._load, self._load_phone] if self.usage else [])):
             t = threading.Thread(target=f, name=f.__name__, daemon=True)
             t.start()
             self.threads.append(t)
@@ -155,6 +165,7 @@ class App:
             found = clean(self.read_entries())
         except watch.ReadFailed as e:
             with self.lock:
+                self.agent_fails += 1
                 self.board.agents_failed(str(e), self.clock())
                 self._save()
             return
@@ -163,6 +174,8 @@ class App:
         with self.lock:
             try:
                 self.entry_map = found
+                self.agent_fails = 0
+                self.agent_pids = {r["pid"]: str(r["sessionId"]) for r in rows if isinstance(r.get("pid"), int) and r.get("sessionId")}
                 self.board.alive = {w.sid for w in self.held.values()}
                 self.board.agents(rows, asked, self.clock(), found)
                 for s in self.board.sessions.values():
@@ -244,11 +257,171 @@ class App:
                 self.board.not_notified(due)
                 self._save()
         else:
-            self.notify_failed = False
+            self.notify_failed = self.load_phone_failed = False
             with self.lock:
                 self.board.notified(due, now)
                 self._save()
         self.notify_try = {"at": 0, "times": 0}
+
+    # --- PC 사용량(resource-watch.md) ------------------------------------------------
+    def _load(self):
+        while not self.stop.is_set():
+            try:
+                self.look_load()
+            except Exception as e:
+                log.warning("사용량 처리 오류: %s", type(e).__name__)
+            self.stop.wait(EVERY)
+
+    def _load_phone(self):
+        """기다리는 일의 알림을 늦추지 않게 따로 돈다."""
+        while not self.stop.wait(EVERY):
+            try:
+                self.tell_load()
+            except Exception as e:
+                log.warning("과부하 알림 오류: %s", type(e).__name__)
+
+    def look_load(self):
+        try:
+            reading, now = self.usage.read(), self.clock()
+            with self.load_lock:
+                measured = self.load.sample(now, reading, self.agent_pids, self.usage.tag)
+                changes = self.load.judge(now)
+                self._sort_load(now)
+                self.load_fails, self.load_why = 0, ""
+                if measured:
+                    self.load_at = now
+        except Exception as e:
+            with self.load_lock:
+                self.load_fails += 1
+                self.load_why = str(e) if isinstance(e, (Failed, Broken)) else "Windows에서 사용량을 읽지 못했어요"
+                if self.load_fails != 3:
+                    return
+                self.load.reset()
+                now, changes = self.clock(), self.load.judge(0)
+            log.warning("사용량 읽기 오류: %s", type(e).__name__)
+        for what, on in changes:
+            if what == "going" and now - on.get("saved", 0) < 60:
+                continue
+            on["saved"] = now
+            on["project"], on["session"] = self._who(on["top"])
+            self._note_load(self.store.overload, on)
+
+    @staticmethod
+    def _note_load(save, *args):
+        """기록하지 못해도 재고 알리는 일은 이어 간다."""
+        try:
+            save(*args)
+        except sqlite3.Error as e:
+            log.warning("과부하를 기록하지 못함: %s", type(e).__name__)
+
+    def _who(self, sid):
+        """세션의 (프로젝트, 이름). 모르면 빈 글."""
+        with self.lock:
+            s = self.board.sessions.get(sid) or {}
+            return s.get("project") or "", s.get("name") or ""
+
+    def _sort_load(self, now):
+        """많이 쓰는 세션의 순서. 누르려는 줄이 움직이지 않게 10초에 한 번만 바꾼다."""
+        if 0 <= now - self.load_sorted < 10 and self.load_order:
+            return
+        hot = {on["sid"] for on in self.load.now.values()}
+        # 한 번 나온 줄은 조금 줄었다고 바로 빼지 않는다. 기준 근처에서 들락거리지 않게 한다
+        less = {sid: 0.5 for sid in self.load_order}
+        rows = [g for g in self.load.groups() if g["cpu"] >= less.get(g["sid"], 1) or g["memory"] >= less.get(g["sid"], 1) * (1 << 30) or g["sid"] in hot]
+        self.load_order = [g["sid"] for g in sorted(rows, key=lambda g: (-g["cpu"], -g["memory"]))]
+        self.load_sorted = now
+
+    def load_note(self, raw, events):
+        """훅이 온 세션에 전할 (이벤트, 글, 보냈는지 알릴 함수). 보통은 받은 것을 풀어 보지도 않는다."""
+        nothing = "", "", lambda sent: None
+        if not self.usage or not self.load.waiting(raw):
+            return nothing
+        try:
+            ev = json.loads(raw)
+            event = ev.get("hook_event_name")
+            if event not in events:
+                return nothing
+            sid, agent = str(ev.get("session_id")), bool(ev.get("agent_id"))
+            with self.tell_lock:
+                text, mine = self.load.take(sid, agent)
+        except Exception as e:
+            log.warning("과부하를 알리지 못함: %s", type(e).__name__)
+            return nothing
+
+        def told(sent):
+            with self.tell_lock:
+                for on in mine:
+                    if sent:
+                        on["told_at"] = on["told_at"] or self.clock()
+                    else:
+                        on["told"].discard((sid, agent))
+            for on in mine if sent else ():
+                self._note_load(self.store.overload, on)
+        return event, text, told
+
+    def tell_load(self):
+        """과부하가 시작되면 휴대폰으로 한 번 알린다. 기다리는 일의 알림과 따로 센다."""
+        now = self.clock()
+        with self.load_lock:
+            due = [on for on in self.load.now.values() if not on["phone_at"] and not on.get("quiet")] if self.load.samples else []
+            rows = [(on["kind"], self.load.mean(lambda s, k=on["kind"]: s[k]), on["sid"],
+                     self.load.share(on["kind"], self.load.group(on["sid"]) or {"cpu": 0, "memory": 0})) for on in due]
+        if not due:
+            self.load_try = {"at": 0, "times": 0}
+            return
+        if self.load_try["times"] and now - self.load_try["at"] < 60:
+            return
+        try:
+            notify.send(self.config, *notify.load_words([(k, whole, self._who(sid)[0], share) for k, whole, sid, share in rows]))
+        except notify.NotSent as e:
+            self.load_try = {"at": now, "times": self.load_try["times"] + 1}
+            log.warning("과부하 알림을 보내지 못함: %s", e)
+            if self.load_try["times"] < 3:
+                return
+            self.load_phone_failed = True
+            for on in due:
+                on["quiet"] = True
+        else:
+            self.load_phone_failed = False
+            for on in due:
+                on["phone_at"] = now
+                self._note_load(self.store.overload, on)
+        self.load_try = {"at": 0, "times": 0}
+
+    def _load_view(self, now):
+        if not self.usage:
+            return None
+        past = [{k: r[k] for k in ("kind", "began", "ended", "peak", "project", "share", "defender")} for r in self.store.overloads(now - 7 * DAY)]
+        with self.load_lock:
+            b, load = self.load, self.load.samples
+            old = self.load_at and now - self.load_at > 2 * GAP and self.load_fails < 3
+            if not load or old or self.load_fails >= 3:
+                return {"state": "fail" if old or self.load_fails >= 3 else "wait", "why": "" if old else self.load_why, "at": self.load_at, "past": past,
+                        "hot": [], "rows": []}
+            groups = {g["sid"]: g for g in b.groups()}
+            rows = [self._load_row(groups[sid]) for sid in self.load_order if sid in groups]
+            shown = {r["sid"] for r in rows}
+            rest = [g for sid, g in groups.items() if sid not in shown]
+            cpu, memory = b.mean(lambda s: s["cpu"]), b.mean(lambda s: s["memory"])
+            defender = [b.mean(lambda s: s["defender"][0]), load[-1]["defender"][1]]
+            known = [sum(g[k] for g in groups.values()) + defender[n] for n, k in enumerate(("cpu", "memory"))]
+            return {"state": "ok", "at": self.load_at, "lost": self.agent_fails >= 3, "cpu": cpu, "memory": memory, "total": b.total, "past": past,
+                    "limits": b.limits, "rows": rows, "rest": [len(rest), sum(g["cpu"] for g in rest), sum(g["memory"] for g in rest)],
+                    "defender": [*defender, self._who(b.guess(list(groups.values())))[0]],
+                    "other": [max(0, cpu - known[0]), max(0, b.total * load[-1]["memory"] / 100 - known[1])],
+                    "hot": [{"kind": k, "name": KINDS[k], "began": on["began"], "sid": on["sid"], "project": self._who(on["sid"])[0],
+                             "share": b.share(k, groups[on["sid"]]) if on["sid"] in groups else 0} for k, on in b.now.items()]}
+
+    def _load_row(self, g):
+        s = self.board.sessions.get(g["sid"]) or {}
+        mine = [on for on in self.load.now.values() if on["sid"] == g["sid"]]
+        top, more = g["programs"][:3], g["programs"][3:]
+        programs = [[mask(clean(p[0])), *p[1:]] for p in top] + ([["그 밖", *(sum(p[n] for p in more) for n in (1, 2, 3))]] if more else [])
+        return {"key": "load:" + g["sid"], "sid": g["sid"], "project": s.get("project") or "", "session": s.get("name") or "",
+                "cwd": s.get("cwd") or "", "link": recent.link(s.get("host_id") or ""), "resting": s.get("state") == "resting" and g["cpu"] >= 1,
+                "cpu": g["cpu"], "memory": g["memory"], "programs": programs, "hot": [on["kind"] for on in mine],
+                "note": self.load.note(g["sid"], [on["kind"] for on in mine]) if mine else "",
+                "told": any(on["told_at"] and (g["sid"], False) in on["told"] for on in mine), "phone": any(on["phone_at"] for on in mine)}
 
     # --- 화면에 줄 것 -----------------------------------------------------------------
     def view(self):
@@ -263,9 +436,14 @@ class App:
                       "count": [[p, t] for p, t, _ in rows] if k == "assumption" else None} for k, name, rows in b.later(now)]
             rooms = recent.rooms(b.sessions, self.old_jobs, now)
             routines = recent.routines(b.sessions, self.old_jobs, now)
-            names = {x["project"] for x in waiting + closed + works + rooms + routines} | {m["project"] for g in later for m in g["msgs"]}
+            try:
+                load = self._load_view(now)
+            except Exception as e:               # 사용량 때문에 기다리는 일까지 안 보이면 안 된다
+                log.warning("사용량을 보이지 못함: %s", type(e).__name__)
+                load = {"state": "fail", "why": "사용량을 정리하지 못했어요", "at": self.load_at, "past": [], "hot": [], "rows": []}
+            names = {x["project"] for x in waiting + closed + works + rooms + routines + (load or {"rows": []})["rows"] if x["project"]} | {m["project"] for g in later for m in g["msgs"]}
             source = b.source.get("agents") or {}
-            return {"now": now, "items": waiting, "closed": closed, "works": works, "later": later, "recent": rooms, "routines": routines, "unsure": b.unsure(),
+            return {"now": now, "items": waiting, "closed": closed, "works": works, "later": later, "recent": rooms, "routines": routines, "load": load, "unsure": b.unsure(),
                     "ready": source.get("ok_at") is not None or b.unsure(),
                     "sure": not (b.unsure() or b.silent or b.no_summary >= 20 or b.bad_signals), "alerts": self._alerts(now),
                     "logos": {p: self.store.logo_of(p) for p in sorted(names)},
@@ -319,7 +497,7 @@ class App:
             out.append([f"처리하지 못한 신호 {b.bad_signals}건.", "빠진 일이 있을 수 있어요."])
         if self.save_failed:
             out.append(["기록을 저장하지 못하고 있어요.", "관제탑을 다시 켜면 목록이 예전으로 돌아갈 수 있어요. 디스크를 확인해 주세요."])
-        if self.notify_failed:
+        if self.notify_failed or self.load_phone_failed:
             out.append(["휴대폰 알림을 보내지 못했어요.", "이 화면에서 확인해 주세요."])
         return out
 

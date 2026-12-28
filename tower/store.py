@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS event (at REAL, session_id TEXT, name TEXT, note TEXT
 CREATE TABLE IF NOT EXISTS source (name TEXT PRIMARY KEY, ok_at REAL, fail_at REAL, why TEXT);
 CREATE TABLE IF NOT EXISTS logo (
   project TEXT PRIMARY KEY, auto_symbol INTEGER, auto_color INTEGER, symbol INTEGER, color INTEGER, image TEXT, tint TEXT);
+CREATE TABLE IF NOT EXISTS overload (
+  id INTEGER PRIMARY KEY, kind TEXT, began REAL, seen REAL, ended REAL, peak REAL, session_id TEXT, project TEXT, session TEXT,
+  share REAL, defender REAL, told_at REAL, phone_at REAL);
 """
 SESSION = ["id", "name", "cwd", "project", "state", "last_prompt", "step", "transcript_path", "turn_started_at", "moved_at",
            "checked_at"]
@@ -29,6 +32,7 @@ ITEM = ["key", "kind", "project", "session_id", "title", "detail", "questions", 
         "urgent", "answer_in", "answer_why", "answer_state", "answered_in", "state", "gone_at", "gone_why", "notified_at",
         "notify_skip"]
 ITEM_MORE = ["content", "settled"]
+OVERLOAD = ["kind", "began", "seen", "ended", "peak", "session_id", "project", "session", "share", "defender", "told_at", "phone_at"]
 JSON_COLUMNS = ("detail", "questions")
 SYMBOLS, COLORS = 12, 8
 MAX_IMAGE = 512 * 1024
@@ -45,6 +49,25 @@ class Store:
         self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;" + SCHEMA)
         if "tint" not in [r["name"] for r in self.db.execute("PRAGMA table_info(logo)")]:
             self.db.execute("ALTER TABLE logo ADD COLUMN tint TEXT")       # 전에 만든 자료
+
+    # --- 과부하 기록(W48) ----------------------------------------------------------
+    def overload(self, on):
+        """처음이면 넣고 번호를 적어 둔다. 다음부터는 그 줄을 고친다."""
+        values = [on["top"] if c == "session_id" else on.get(c) for c in OVERLOAD]
+        with self.lock, self.db:
+            if on["id"] is None:
+                on["id"] = self.db.execute(f"INSERT INTO overload ({','.join(OVERLOAD)}) VALUES ({','.join('?' * len(OVERLOAD))})", values).lastrowid
+            else:
+                self.db.execute(f"UPDATE overload SET {','.join(c + '=?' for c in OVERLOAD)} WHERE id=?", [*values, on["id"]])
+
+    def overloads(self, since):
+        with self.lock:
+            return [dict(r) for r in self.db.execute("SELECT * FROM overload WHERE ended IS NOT NULL AND ended>=? ORDER BY began DESC", (since,))]
+
+    def close_overloads(self):
+        """꺼지면서 끝을 적지 못한 과부하는 마지막으로 잰 때에 끝난 것으로 본다."""
+        with self.lock, self.db:
+            self.db.execute("UPDATE overload SET ended=seen WHERE ended IS NULL")
 
     def close(self):
         with self.lock:
@@ -86,6 +109,7 @@ class Store:
             self.db.executemany("DELETE FROM item WHERE key=?", [(k,) for k in items])
             self.db.executemany("DELETE FROM session WHERE id=?", [(k,) for k in sessions])
             self.db.execute("DELETE FROM event WHERE at<?", (before,))
+            self.db.execute("DELETE FROM overload WHERE seen<?", (before,))
 
     # --- 로고 -------------------------------------------------------------------
     def logo_of(self, project):
