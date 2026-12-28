@@ -42,3 +42,4 @@
 - Q34 (차단) 과부하를 세션에 알리는 훅을 넣고 관제탑을 다시 켜기 → `PostToolUse`와 `PostToolUseFailure`에 한 칸씩 넣고 다시 켬 — 실패로 끝난 명령에는 앞의 훅이 돌지 않아 두 칸이 필요함. 적용: design/global-settings.md, design/resource-watch.md, research/phase1-check.md (2026-12-28)
 - Q35 (차단) 다른 세션이 띄운 Claude 실행을 어떻게 묶어 보일지 → 메인 세션 줄 아래에 들여써서 모두 보이기 — 사용자가 정함. 요구사항 W49로 더함. 적용: design/data-and-rules.md 8절, design/screen.md (2026-12-28)
 - (차단) worktree의 결정 문서도 관제탑이 읽을지 → 읽음. 거기서 새로 생긴 질문만 보임 — 작업마다 폴더를 나누면 합치기 전까지 질문이 보이지 않아서. 요구사항 W50으로 더함. 적용: requirements/waiting-list-requirements.md, design/architecture.md (2026-12-28)
+- (차단) 목록에서 세션을 구분하는 방법 → 일하는 중도 세션마다 따로 보이고, 기다리는 일과 함께 세 줄(프로젝트, 세션 이름, 내용)로 보임 — 사용자가 정함. 프로젝트 이름만으로는 어느 세션인지 알 수 없었음. 요구사항 W51로 더함. 적용: requirements/waiting-list-requirements.md, design/data-and-rules.md 8절, design/screen.md (2026-12-28)

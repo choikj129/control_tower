@@ -425,7 +425,7 @@ class MergeByText(Base):
 class Kids(Base):
     """W49: 세션이 띄운 Claude 실행"""
     def rows(self, outer):
-        return [(s["id"], more, [k["id"] for k in kids], moved) for s, more, kids, moved in self.b.working(outer)]
+        return [(s["id"], [k["id"] for k in kids], moved) for s, kids, moved in self.b.working(outer)]
 
     def test_under_main(self):
         self.feed(ev("UserPromptSubmit", prompt="실험해 줘"), ev("Stop"))                   # 메인은 쉬고 하위만 돈다
@@ -433,10 +433,10 @@ class Kids(Base):
         self.feed(ev("UserPromptSubmit", sid="k2", cwd="C:\\tmp\\w2", prompt="x"), at=T0 + 20)
         self.feed(ev("UserPromptSubmit", sid="s2", cwd=TT, prompt="x"), at=T0 + 15)
         outer = {"k1": "s1", "k2": "s1"}
-        self.assertEqual(self.rows(outer), [("s1", 0, ["k2", "k1"], T0 + 20), ("s2", 0, [], T0 + 15)])
+        self.assertEqual(self.rows(outer), [("s1", ["k2", "k1"], T0 + 20), ("s2", [], T0 + 15)])
         self.assertEqual([r[0] for r in self.rows({})], ["k2", "s2", "k1"])                 # 모르면 따로 보인다
-        self.feed(ev("UserPromptSubmit", sid="s3", prompt="x"), at=T0 + 30)                 # 같은 프로젝트의 다른 세션
-        self.assertEqual(self.rows(outer)[0], ("s1", 1, ["k2", "k1"], T0 + 30))
+        self.feed(ev("UserPromptSubmit", sid="s3", prompt="x"), at=T0 + 30)                 # 같은 프로젝트의 다른 세션도 따로 보인다(W51)
+        self.assertEqual(self.rows(outer), [("s3", [], T0 + 30), ("s1", ["k2", "k1"], T0 + 20), ("s2", [], T0 + 15)])
         self.b.close("s1", T0 + 40)
         self.assertEqual([r[0] for r in self.rows(outer)], ["s3", "k2", "s2", "k1"])        # 메인이 닫히면 따로 보인다
         self.feed(ev("SessionEnd", sid="k1"), ev("SessionEnd", sid="k2"), at=T0 + 50)
