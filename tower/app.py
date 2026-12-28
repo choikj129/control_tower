@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import answer, notify, recent, talk, watch
-from .load import EVERY, GAP, KINDS, Broken, Load
+from .load import EVERY, GAP, KINDS, Broken, Load, reason
 from .rules import DAY, KIND_NAME, REST, WHY_DOC, WHY_KIND, WHY_LONG, WHY_RESTART, WHY_UNREAD, Board, digest, why_only
 from .store import Store
 from .text import clean, mask
@@ -306,6 +306,7 @@ class App:
                 continue
             on["saved"] = now
             on["project"], on["session"] = self._who(on["top"])
+            on["cause"] = self._cause(on["why"])
             self._note_load(self.store.overload, on)
 
     @staticmethod
@@ -321,6 +322,9 @@ class App:
         with self.lock:
             s = self.board.sessions.get(sid) or {}
             return s.get("project") or "", s.get("name") or ""
+
+    def _cause(self, why, names=True):
+        return mask(clean(reason(why, self._who(why["installs"])[0], names)))
 
     def _sort_load(self, now):
         """많이 쓰는 세션의 순서. 누르려는 줄이 움직이지 않게 10초에 한 번만 바꾼다."""
@@ -367,14 +371,16 @@ class App:
         with self.load_lock:
             due = [on for on in self.load.now.values() if not on["phone_at"] and not on.get("quiet")] if self.load.samples else []
             rows = [(on["kind"], self.load.mean(lambda s, k=on["kind"]: s[k]), on["sid"],
-                     self.load.share(on["kind"], self.load.group(on["sid"]) or {"cpu": 0, "memory": 0})) for on in due]
+                     self.load.share(on["kind"], self.load.group(on["sid"]) or {"cpu": 0, "memory": 0}),
+                     self.load.cause(on["kind"], on["sid"])) for on in due]
         if not due:
             self.load_try = {"at": 0, "times": 0}
             return
         if self.load_try["times"] and now - self.load_try["at"] < 60:
             return
         try:
-            notify.send(self.config, *notify.load_words([(k, whole, self._who(sid)[0], share) for k, whole, sid, share in rows]))
+            notify.send(self.config, *notify.load_words([(k, whole, self._who(sid)[0], share, mask(self._who(sid)[1]), self._cause(why, False))
+                                                         for k, whole, sid, share, why in rows]))
         except notify.NotSent as e:
             self.load_try = {"at": now, "times": self.load_try["times"] + 1}
             log.warning("과부하 알림을 보내지 못함: %s", e)
@@ -393,7 +399,7 @@ class App:
     def _load_view(self, now):
         if not self.usage:
             return None
-        past = [{k: r[k] for k in ("kind", "began", "ended", "peak", "project", "share", "defender")} for r in self.store.overloads(now - 7 * DAY)]
+        past = [{k: r[k] for k in ("kind", "began", "ended", "peak", "project", "share", "defender", "cause")} for r in self.store.overloads(now - 7 * DAY)]
         with self.load_lock:
             b, load = self.load, self.load.samples
             old = self.load_at and now - self.load_at > 2 * GAP and self.load_fails < 3
@@ -412,7 +418,7 @@ class App:
                     "defender": [*defender, self._who(b.guess(list(groups.values())))[0]],
                     "other": [max(0, cpu - known[0]), max(0, b.total * load[-1]["memory"] / 100 - known[1])],
                     "hot": [{"kind": k, "name": KINDS[k], "began": on["began"], "sid": on["sid"], "project": self._who(on["sid"])[0],
-                             "share": b.share(k, groups[on["sid"]]) if on["sid"] in groups else 0} for k, on in b.now.items()]}
+                             "cause": self._cause(b.cause(k, on["sid"])), "share": b.share(k, groups[on["sid"]]) if on["sid"] in groups else 0} for k, on in b.now.items()]}
 
     def _load_row(self, g):
         s = self.board.sessions.get(g["sid"]) or {}

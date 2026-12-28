@@ -34,7 +34,7 @@
 ## 과부하 기준 바꾸기
 `config.local.json`에 `load`를 넣고 관제탑을 다시 켠다. 적지 않은 값과 틀린 값은 아래 기본값을 쓴다.
 ```json
-"load": {"cpu": 85, "memory": 90, "seconds": 60, "share": 25}
+"load": {"cpu": 85, "memory": 90, "seconds": 30, "share": 25}
 ```
 `cpu`와 `memory`는 기준(%), `seconds`는 이어져야 하는 시간, `share`는 원인으로 볼 최소 몫(PC가 쓰는 양 가운데 %)이다.
 

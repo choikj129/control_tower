@@ -44,7 +44,7 @@ CREATE TABLE event (at REAL, session_id TEXT, name TEXT, note TEXT);  -- 원문 
 CREATE TABLE source (name TEXT PRIMARY KEY, ok_at REAL, fail_at REAL, why TEXT);
 CREATE TABLE overload (  -- 과부하 한 번에 한 줄. 규칙은 resource-watch.md 4, 7절
   id INTEGER PRIMARY KEY, kind TEXT, began REAL, seen REAL, ended REAL, peak REAL, session_id TEXT, project TEXT, session TEXT,
-  share REAL, defender REAL, told_at REAL, phone_at REAL);
+  share REAL, defender REAL, told_at REAL, phone_at REAL, cause TEXT);
 CREATE TABLE logo (
   project TEXT PRIMARY KEY, auto_symbol INTEGER, auto_color INTEGER,  -- 자동으로 붙인 것
   symbol INTEGER, color INTEGER, image TEXT);                         -- 지금 쓰는 것. image는 data/logos 안의 파일 이름

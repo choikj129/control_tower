@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS logo (
   project TEXT PRIMARY KEY, auto_symbol INTEGER, auto_color INTEGER, symbol INTEGER, color INTEGER, image TEXT, tint TEXT);
 CREATE TABLE IF NOT EXISTS overload (
   id INTEGER PRIMARY KEY, kind TEXT, began REAL, seen REAL, ended REAL, peak REAL, session_id TEXT, project TEXT, session TEXT,
-  share REAL, defender REAL, told_at REAL, phone_at REAL);
+  share REAL, defender REAL, told_at REAL, phone_at REAL, cause TEXT);
 """
 SESSION = ["id", "name", "cwd", "project", "state", "last_prompt", "step", "transcript_path", "turn_started_at", "moved_at",
            "checked_at"]
@@ -32,7 +32,7 @@ ITEM = ["key", "kind", "project", "session_id", "title", "detail", "questions", 
         "urgent", "answer_in", "answer_why", "answer_state", "answered_in", "state", "gone_at", "gone_why", "notified_at",
         "notify_skip"]
 ITEM_MORE = ["content", "settled"]
-OVERLOAD = ["kind", "began", "seen", "ended", "peak", "session_id", "project", "session", "share", "defender", "told_at", "phone_at"]
+OVERLOAD = ["kind", "began", "seen", "ended", "peak", "session_id", "project", "session", "share", "defender", "told_at", "phone_at", "cause"]
 JSON_COLUMNS = ("detail", "questions")
 SYMBOLS, COLORS = 12, 8
 MAX_IMAGE = 512 * 1024
@@ -49,6 +49,8 @@ class Store:
         self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;" + SCHEMA)
         if "tint" not in [r["name"] for r in self.db.execute("PRAGMA table_info(logo)")]:
             self.db.execute("ALTER TABLE logo ADD COLUMN tint TEXT")       # 전에 만든 자료
+        if "cause" not in [r["name"] for r in self.db.execute("PRAGMA table_info(overload)")]:
+            self.db.execute("ALTER TABLE overload ADD COLUMN cause TEXT")
 
     # --- 과부하 기록(W48) ----------------------------------------------------------
     def overload(self, on):
