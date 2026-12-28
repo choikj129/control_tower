@@ -39,3 +39,4 @@
 - Q31 (차단) 쉬는 세션이 과부하의 원인일 때 → 깨우지 않고 사용자에게만 바로 알림. 세션에는 다음 지시 때 전함 — 전역 훅과 토큰을 늘리지 않음. 적용: requirements/resource-watch-requirements.md 5절 (2026-12-28)
 - Q32 (차단) CPU·메모리 관제를 켜는 때 → 만드는 대로 바로 켬 — 사용자가 정함. 2주 사용의 비교가 흐려질 수 있어 켠 때를 적고 알림을 나눠 셈. 적용: requirements/resource-watch-requirements.md 5절 (2026-12-28)
 - Q33 (차단) PC 사용량 화면의 디자인 → 견본대로 확정: 목록 맨 위 오른쪽에 CPU와 메모리를 늘 보이고, 누르면 많이 쓰는 세션의 목록이 나옴 — 탭을 늘리지 않고 확정한 화면의 모양을 그대로 씀. 적용: design/resource-watch.md 8절, design/mockup-usage.html (2026-12-28)
+- Q34 (차단) 과부하를 세션에 알리는 훅을 넣고 관제탑을 다시 켜기 → `PostToolUse`와 `PostToolUseFailure`에 한 칸씩 넣고 다시 켬 — 실패로 끝난 명령에는 앞의 훅이 돌지 않아 두 칸이 필요함. 적용: design/global-settings.md, design/resource-watch.md, research/phase1-check.md (2026-12-28)
