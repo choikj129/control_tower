@@ -40,5 +40,38 @@ class Rest(Running):
         self.assertEqual(self.until(lambda s: s["closed"])["closed"][0]["answer_in"], "app")
 
 
+class Again(Running):
+    """W55: 마무리 질문은 지시마다 한 번 돌려보내 선택 질문 창으로 묻게 한다"""
+
+    def setUp(self):
+        super().setUp()
+        self.entry.update({"s1": {"entrypoint": "claude-desktop"}, "s2": {"entrypoint": "cli"}})
+
+    def wrap(self, sid="s1", turn="p1", data=None, **kw):
+        e = ev("PreToolUse", sid=sid, tool_name="mcp__ccd_turn__wrap_up", tool_input=data or {"recap": "끝", "ask": "둘 다 고칠까요?"}, **kw)
+        e.pop("prompt_id", None)
+        code, body, _ = self.hook({**e, **({"prompt_id": turn} if turn else {})}, "/hook/wrap")
+        self.assertEqual(code, 200)
+        return body
+
+    def test_once_each_turn(self):
+        out = json.loads(self.wrap())["hookSpecificOutput"]
+        self.assertEqual((out["hookEventName"], out["permissionDecision"]), ("PreToolUse", "deny"))
+        self.assertIn("AskUserQuestion", out["permissionDecisionReason"])
+        self.assertEqual(self.wrap(), b"")
+        self.assertTrue(self.wrap(turn="p2"))
+        self.assertEqual(self.state()["items"], [])
+
+    def test_leave(self):
+        """확실하지 않으면 그대로 둔다"""
+        for kw in ({"data": {"recap": "끝"}}, {"data": {"recap": "끝", "ask": " "}}, {"sid": "s2"}, {"sid": "모름"},
+                   {"turn": None}, {"agent_id": "a"}):
+            with self.subTest(kw):
+                self.assertEqual(self.wrap(**kw), b"")
+        for raw in (b"", b"{", b"[]", b'{"session_id": "s1"}'):
+            self.assertEqual(self.hook(raw, "/hook/wrap")[:2], (200, b""))
+        self.assertTrue(self.wrap())             # 그대로 둔 것은 한 번으로 세지 않는다
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,7 @@
 
 | 이 폴더의 파일 | 들어갈 곳 | 하는 일 | 없으면 | 넣는 방법 |
 |---|---|---|---|---|
-| [hooks.json](hooks.json) | `~/.claude/settings.json`의 `hooks` | 세션에서 생긴 일을 관제탑에 알리고 웹의 답을 세션에 돌려준다(12칸) | 무엇을 묻는지 모르고, 선택 질문에 웹에서 답할 수 없다 | `install` |
+| [hooks.json](hooks.json) | `~/.claude/settings.json`의 `hooks` | 세션에서 생긴 일을 관제탑에 알리고 웹의 답을 세션에 돌려준다. 마무리 상자의 질문은 창으로 다시 묻게 한다(13칸) | 무엇을 묻는지 모르고, 선택 질문에 웹에서 답할 수 없다 | `install` |
 | [claude-md/ask-rule.md](claude-md/ask-rule.md) | `~/.claude/CLAUDE.md` | 결정이 필요하면 글로 끝내지 않고 선택 질문 창으로 묻게 한다 | 질문이 글로만 남아 목록에 나오지 않을 수 있다 | `install` |
 | [skills/kickoff/SKILL.md](skills/kickoff/SKILL.md) | `~/.claude/skills/kickoff/SKILL.md` | `/kickoff <할 일>`: 일을 시작하기 전에 빠진 것만 묻는다 | 관제탑은 그대로 움직인다 | `install` |
 | [decision.md](decision.md) | `~/.claude/decision.md` | 결정 문서(`docs/decision.md`)의 양식. 관제탑이 읽을 수 있는 모양이다 | 결정 문서의 질문이 목록에 나오지 않는다. 선택 질문은 그대로 나온다 | 직접(선택) |

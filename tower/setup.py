@@ -11,7 +11,7 @@ from pathlib import Path
 from .app import PORT
 
 FILES = Path(__file__).resolve().parent.parent / "harness"
-URLS = {f"http://127.0.0.1:{PORT}/hook", f"http://127.0.0.1:{PORT}/hook/ask", f"http://127.0.0.1:{PORT}/hook/load"}
+URLS = {f"http://127.0.0.1:{PORT}/hook{x}" for x in ("", "/ask", "/load", "/wrap")}
 AFTER = "## 사용자 검토 사항"
 RULES = (("claude-md/ask-rule.md", AFTER),)                # 더할 글과 그 앞에 올 절
 

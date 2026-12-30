@@ -108,7 +108,7 @@ python -m tower install
 
 | 더하는 것 | 원본 | 들어가는 곳 |
 |---|---|---|
-| 훅 12칸 | [harness/hooks.json](harness/hooks.json) | `~/.claude/settings.json` |
+| 훅 13칸 | [harness/hooks.json](harness/hooks.json) | `~/.claude/settings.json` |
 | 선택 질문 창으로 묻게 하는 지침 | [harness/claude-md/ask-rule.md](harness/claude-md/ask-rule.md) | `~/.claude/CLAUDE.md` |
 | `kickoff` 스킬 | [harness/skills/kickoff/SKILL.md](harness/skills/kickoff/SKILL.md) | `~/.claude/skills/kickoff/SKILL.md` |
 

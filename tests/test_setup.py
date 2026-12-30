@@ -34,7 +34,7 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.run_("install"), 0)
         new = json.loads(self.settings.read_text(encoding="utf-8"))
         self.assertEqual(new["hooks"]["Stop"][0], OLD["hooks"]["Stop"][0])
-        self.assertEqual(sum(len(v) for v in new["hooks"].values()), 2 + 12)
+        self.assertEqual(sum(len(v) for v in new["hooks"].values()), 2 + 13)
         self.assertNotIn("onFailure", json.dumps(new))
         text = self.rules.read_bytes().decode("utf-8")
         self.assertLess(text.index("- 하나"), text.index("## 결정을 물을 때"))

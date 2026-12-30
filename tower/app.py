@@ -20,6 +20,11 @@ PORT = 8780
 ROOT = "C:\\project"                              # 프로젝트를 모아 둔 폴더. config.local.json의 projects_root로 바꾼다
 HOLD = 55 * 60                                   # 훅의 제한 시간(60분)보다 먼저 끝낸다
 CONFIRM = 10
+ASK_AGAIN = (                                    # 마무리 질문을 돌려보낼 때 세션이 읽는 글(web-answer.md 11절)
+    "마무리 상자의 질문(ask, actions, steps)에는 사용자가 웹에서 답할 수 없어 관제탑이 한 번 돌려보냈습니다. 사용자의 거부가 아닙니다. "
+    "사용자가 꼭 답해야 하면 지금 선택 질문 창(AskUserQuestion)으로 묻고, 답을 받아 이어서 하세요. "
+    "답이 없어도 되면 ask, actions, steps를 빼고 recap만 넣어 wrap_up을 다시 부르세요. "
+    "이미 창으로 물었는데 사용자가 창을 닫았거나 창을 쓸 수 없으면 wrap_up을 그대로 다시 부르세요. 이번 차례에는 더 돌려보내지 않습니다.")
 log = logging.getLogger("tower")
 
 
@@ -40,6 +45,7 @@ class App:
         self.entry_map = {}
         self.transcripts, self.old_jobs = transcripts, {}
         self.held = {}                           # 항목 -> 답을 기다리는 훅의 연결
+        self.sent_back = {}                      # 세션 -> 마무리 질문을 돌려보낸 지시
         self.docs_read = False
         self.notify_try = {"at": 0, "times": 0}
         self.notify_failed = self.save_failed = False
@@ -107,6 +113,28 @@ class App:
             return None
         self.put(None, hold)                     # 앞서 온 신호를 모두 처리한 다음에 붙잡는다
         return hold
+
+    def ask_again(self, raw):
+        """마무리 상자로 묻는 앱 세션에 돌려줄 글. 지시마다 한 번이다. 확실하지 않으면 빈 글을 주고 그대로 둔다."""
+        try:
+            ev = json.loads(raw)
+            sid, turn = ev["session_id"], ev["prompt_id"]
+            if ev["hook_event_name"] != "PreToolUse" or not ev["tool_name"].endswith("__wrap_up") or ev.get("agent_id") \
+                    or not turn or not str(ev["tool_input"].get("ask") or "").strip() \
+                    or self.read_entries().get(sid, {}).get("entrypoint") != "claude-desktop":
+                return ""
+            with self.lock:
+                if self.sent_back.get(sid) == turn:
+                    return ""
+                self.sent_back[sid] = turn
+        except Exception as e:
+            log.warning("돌려보내지 않은 마무리 질문: %s", type(e).__name__)
+            return ""
+        try:
+            self.store.event(self.clock(), sid, "PreToolUse", "wrap_up")       # 얼마나 돌려보냈는지 셀 때 쓴다
+        except sqlite3.Error as e:
+            log.warning("기록하지 못한 사건: %s", type(e).__name__)
+        return ASK_AGAIN
 
     def _signals(self):
         while True:
