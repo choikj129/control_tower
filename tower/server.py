@@ -146,6 +146,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.app.put(raw)
             if self.path == "/hook/load":
                 return self.tell(raw, ("PostToolUse", "PostToolUseFailure"))
+            if self.path == "/hook/wrap":
+                why = self.app.ask_again(raw)
+                return self.reply(200, {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                               "permissionDecisionReason": why}} if why else b"")
             if self.path == "/hook/ask":
                 return self.ask(raw)
             return self.refuse(404, "없는 주소")

@@ -1,5 +1,8 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {"matcher": "mcp__ccd_turn__wrap_up", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/wrap", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]}
+    ],
     "PermissionRequest": [
       {"hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook", "timeout": 2, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},
       {"matcher": "AskUserQuestion", "hooks": [{"type": "http", "url": "http://127.0.0.1:8780/hook/ask", "timeout": 3600, "headers": {"X-Tower-Token": "<훅 토큰>"}}]},

@@ -53,3 +53,4 @@
 - (차단) 과부하 기준 시간 → 1분에서 30초로 줄임(CPU와 메모리 모두) — 사용자가 정함. 짧은 빌드에도 알림이 올 수 있음. 적용: requirements/resource-watch-requirements.md 5절, design/resource-watch.md 4절 (2026-12-28)
 - Q37 (차단) 과부하의 원인을 누가 분석할지 → 관제탑이 잰 값으로 바로 적고, 원인 세션이 이유와 줄일 방법을 사용자에게 보고 — AI를 따로 부르지 않아 바쁜 PC에 일을 더하지 않음. 요구사항 W54로 더함. 적용: requirements/resource-watch-requirements.md, design/resource-watch.md 4, 5절 (2026-12-28)
 - Q38 (차단) 휴대폰의 과부하 알림에 원인을 어디까지 담을지 → 프로그램 이름과 개수, 세션 이름까지 — 사용자가 정함. 명령과 세션이 아닌 프로그램의 이름은 보내지 않음. Q30을 넓힘. 적용: design/resource-watch.md 6절, CLAUDE.md (2026-12-28)
+- (차단) 마무리 질문에 웹에서 바로 답할 수 없는 것을 어떻게 고칠지 → 훅이 지시마다 한 번 돌려보내 선택 질문 창으로 다시 묻게 함 — 사용자가 정함. 지침만으로는 12-29 뒤에도 6건이 남음. 끝난 세션을 깨우는 방법은 안전장치를 약하게 해 다시 고르지 않음(Q26 유지). 전역 훅에 `PreToolUse` 한 칸을 더함. 요구사항 W55로 더함. 적용: requirements/waiting-list-requirements.md, design/web-answer.md 11절, design/global-settings.md (2026-12-30)

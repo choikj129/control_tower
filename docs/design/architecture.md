@@ -39,6 +39,7 @@
 | `PostToolUse` | `Write`, `Edit` | 어느 세션이 결정 문서를 고쳤나. 경로만 남기고 내용은 버린다 | 있음 |
 | `PostToolUse` | `mcp__ccd_turn__wrap_up`, `mcp__ccd_turn__update_plan` | 멈추고 남긴 질문, 지금 하는 일 | **없음. 보조** |
 | `PostToolUse`, `PostToolUseFailure`(과부하를 알림) | `Bash`, `PowerShell` | 없음. 과부하의 원인인 세션에만 짧은 글을 돌려준다 | 있음 |
+| `PreToolUse`(돌려보냄) | `mcp__ccd_turn__wrap_up` | 없음. 마무리 질문을 지시마다 한 번 돌려보내 창으로 묻게 한다 | 이벤트는 있음. 도구는 **없음. 보조** |
 | `UserPromptSubmit` | - | 새 지시. 기다리는 일을 지움. 전할 과부하 글이 있으면 함께 준다 | 있음 |
 | `Stop`, `StopFailure` | - | 차례가 끝남, 실패로 멈춤 | 있음 |
 | `Interrupt` | - | 사용자가 멈추거나 거부함 | 있음 |
