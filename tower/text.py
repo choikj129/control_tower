@@ -176,13 +176,35 @@ _NOT = re.compile(
     r"[ ]?(?:기능|단추|버튼)?(?:은|는|이|을|를|도)?[ ]?(?:없음|없이(?!는)|없는|없다(?![면고])|없습니다|없어요|하지[ ]?않(?:음|기|고|는(?!다[면고])|아요|습니다)|안[ ](?:함|한다(?![면고])|합니다|해요))"
     r"(?![^.?!\n]{0,15}(?:해제|취소|말고|아니|풀|끄|끌|끕|바꾸|바꿀))", re.I)
 
+# 돈 이야기지만 돈이 나가지 않는 말(web-answer.md 5절). 애매하면 막아야 하므로 빼는 말을 적는다.
+_MONEY = r"(?:결제|구매|구독|과금|유료|요금|송금|주문|payment|billing)"
+_MONEY_WORD = re.compile(r"(?<!연)결제|구매(?!뉴)|구독|과금(?!액)|유료|(?<!주)요금(?!액)|송금|주문(?!화)|payment|billing", re.I)
+_LIVE = r"실제|실거래|실계좌|실전|실매매|진짜"
+_MONEY_TALK = re.compile(
+    r"(?<!실제)(?<!실제 )(?<!진짜)(?<!진짜 )(?<!실거래)(?<!실거래 )(?:"
+    r"(?:모의|가상|테스트|샌드박스|연습용?)[ ]?" + _MONEY + r"|무료[ ]?요금제?|"
+    + _MONEY + r"(?:안(?![가-힣])|안(?=[은는이을를과와의도에])|[ ]?(?:하기[ ]?)?(?:화면|페이지|기능|버튼|단추|메뉴|목록|내역|이력|기록|상태|번호|"
+    r"데이터|자료|테이블|모듈|코드|로직|버그|시안|디자인|기준|표(?![가-힣])|여부)))"
+    r"(?![^.?!\n]{0,20}(?:" + _LIVE + r"|켜|켤|켠|활성|승인|실행|체결|해제|풀까|풀기|끄기|끌까|말고|아니라))", re.I)
+# 글 어디에든 있으면 돈 이야기를 하나도 빼지 않는다. 묻는 말과 선택지가 다른 줄에 나뉘어 있을 수 있다
+_MONEY_REAL = re.compile(r"실거래|실계좌|실전|실매매|(?:실제|진짜)(?:로)?[ ]?(?:" + _MONEY + r"|돈|계좌)|(?<!다시 )켜기|(?<!다시 )켤까|켠다|활성화", re.I)
+
+
+def _money(whole):
+    """답하면 실제 돈이 나갈 수 있는 글인가. "연결 제안"이 걸리지 않게 띄어쓰기를 그대로 두고 본다."""
+    return bool(_MONEY_WORD.search(whole if _MONEY_REAL.search(whole) else _MONEY_TALK.sub(" . ", whole)))
+
+
+# 화면의 부품을 없애는 것은 자료를 지우는 일이 아니다. 코드라서 되돌릴 수 있다
+_SCREEN_CUT = re.compile(r"((?<![가-힣])(?:화면|메뉴|탭|버튼|단추|테두리|상자|여백|그림자)[은는이가을를도]?[ ]?(?:합치거나[ ]?|줄이거나[ ]?)?)없(?:애|앨)")
+
 
 def app_only(*texts):
     """앱에서만 승인할 일로 보이면 무슨 일인지, 아니면 빈 글을 돌려준다. 대소문자와 띄어쓰기는 가리지 않는다."""
     whole = "\n".join(str(t or "") for t in texts)
-    whole = _NOT.sub(" . ", whole)
+    whole = _SCREEN_CUT.sub(r"\1 . ", _NOT.sub(" . ", whole))
     flat = re.sub(r"\s+", "", whole).lower()
     for what, words in APP_ONLY.items():
-        if any(w.replace(" ", "") in flat for w in words):
+        if _money(whole) if what == "돈이 드는 일" else any(w.replace(" ", "") in flat for w in words):
             return what
     return next((what for what, r in _MORE.items() if r.search(whole)), "")

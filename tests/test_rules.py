@@ -600,6 +600,26 @@ class Secrets(unittest.TestCase):
             self.assertTrue(text.app_only(s), s)
         self.assertTrue(text.app_only("올릴까요?", "배포", "없음"))
 
+    def test_money_talk(self):
+        """W20: 돈 이야기여도 돈이 나가지 않으면 막지 않고, 나갈 수 있으면 막는다"""
+        for s in ("후보·알림·주문안이 길게 쌓여 무엇부터 봐야 할지 찾기 어렵다", "2단계 화면(모의 주문, 전략)을 시안대로 확정할까요?",
+                  "모의주문 단계에 비밀 화면을 둘까요?", "종목을 나눠 담는 주문안을 만듭니다", "API 요금 기준 약 $5.5", "연결 제안을 언제 보일까요?",
+                  "연결제안", "주요 금액이 맞나요?", "결제 버튼 색을 바꿀까요?", "주문 내역 화면부터 그릴까요?", "무료 요금제로 시작", "테스트 결제로 확인",
+                  "주문하기 버튼을 아래로"):
+            self.assertEqual(text.app_only(s), "", s)
+        for s in ("주문할까요?", "실제 주문할까요?", "주문 기능을 켤까요?", "주문안을 승인할까요?", "주문안대로 살까요?", "모의 주문을 실거래로 바꿀까요?",
+                  "모의 주문 말고 주문할까요?", "실제 주문 화면을 열까요?", "미국 유료 10년치 추가", "유료 요금제로 올릴까요?", "카드 결제", "자동결제 등록",
+                  "정기구독을 연장할까요?", "주문 안 하면 손해예요. 할까요?", "주문안을 만들고 바로 주문하기", "요금이 나갑니다", "Payment 진행",
+                  "모의 주문 화면을 고치고 결제할까요?"):
+            self.assertEqual(text.app_only(s), "돈이 드는 일", s)
+        self.assertTrue(text.app_only("주문 기능을 어떻게 할까요?", "켜기", "끄기"))
+        self.assertTrue(text.app_only("모의 주문 다음은?", "실계좌로 바꾸기"))
+        self.assertTrue(text.app_only("주문안을 배포할까요?"))
+        self.assertEqual(text.app_only("2단계 모의 주문을 병합할까요?", "병합하고 관제탑 다시 켜기"), "")
+        self.assertEqual(text.app_only("비슷한 화면은 합치거나 없애고 전체 구조부터 다시 짠다"), "")
+        for s in ("화면 기록을 없앨까요?", "메뉴를 없애고 자료를 삭제", "탭을 삭제할까요?", "계정을 없앨까요?", "자료를 없앨까요?"):
+            self.assertTrue(text.app_only(s), s)
+
     def test_home_folder(self):
         """WN4: 홈 폴더에서 연 세션의 이름으로 계정 이름이 나가지 않는다"""
         self.assertEqual(project_of("C:\\Users\\Someone"), "홈 폴더")

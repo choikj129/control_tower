@@ -232,6 +232,15 @@ class NotHeld(Waiting):
         g = self.open(ask("main에 push하고 PR을 병합할까요?"))
         self.assertEqual(self.send(g["item"], {"text": "좋아, 푸시하고 머지해"})["state"], "sent")
 
+    def test_money_talk_on_web(self):
+        """W20: 주문안 같은 화면 이야기는 웹에서 답하고, 실제로 주문하라는 답은 전하지 않는다"""
+        data = ask("지금 화면에서 가장 불편한 점은 무엇인가요?")
+        data["questions"][0]["options"][0]["description"] = "후보·알림·주문안이 길게 쌓여 무엇부터 봐야 할지 찾기 어렵다"
+        data["questions"][0]["options"][1]["description"] = "비슷한 화면은 합치거나 없애고 전체 구조부터 다시 짠다"
+        g = self.open(data)
+        self.assertEqual(self.send(g["item"], {"text": "좋아, 바로 주문해"})["state"], "app_only")
+        self.assertEqual(self.send(g["item"], {"text": "주문안이 너무 길어"})["state"], "sent")
+
     def test_app_only_typed(self):
         g = self.open()
         self.assertEqual(self.send(g["item"], {"text": "좋아, 배포도 해"})["state"], "app_only")
